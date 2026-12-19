@@ -9,6 +9,12 @@
 
 from __future__ import annotations
 
+from .dataset import (
+    BucketSampler,
+    CachedSpeechDataset,
+    collate_speech_batch,
+    vits_config_from_dict,
+)
 from .manifest import (
     ALLOWED_LANGUAGES,
     ALLOWED_LICENSES,
@@ -31,24 +37,40 @@ from .preprocess import (
     run_g2p_batch,
     trim_leading_trailing_silence,
 )
+from .trainer import (
+    ModelEMA,
+    TrainConfig,
+    TrainSummary,
+    load_checkpoint_for_export,
+    train_model,
+)
 
 __all__ = [
     "ALLOWED_LANGUAGES",
     "ALLOWED_LICENSES",
     "ALLOWED_PROVENANCE",
+    "BucketSampler",
+    "CachedSpeechDataset",
     "ComplianceError",
     "ManifestRecord",
+    "ModelEMA",
     "PreprocessSummary",
+    "TrainConfig",
+    "TrainSummary",
     "ValidationSummary",
     "align_bert_features",
     "build_bert_text_and_spans",
+    "collate_speech_batch",
     "find_blocked_keyword",
     "load_audio_mono",
+    "load_checkpoint_for_export",
     "map_offsets_to_unit_groups",
     "normalize_loudness",
     "preprocess_dataset",
     "resolve_audio_path",
     "run_g2p_batch",
+    "train_model",
     "trim_leading_trailing_silence",
     "validate_manifest",
+    "vits_config_from_dict",
 ]

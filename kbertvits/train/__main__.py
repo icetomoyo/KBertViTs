@@ -1,0 +1,224 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 Wei Zhang (张伟) / KodaX-AI
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+"""Thin CLI for manifest compliance audit, zero-FFmpeg preprocessing, and single-GPU training."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+from collections.abc import Sequence
+
+from .manifest import ComplianceError, validate_manifest
+from .preprocess import preprocess_dataset
+from .trainer import train_model
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="python -m kbertvits.train",
+        description="KBertViTs compliant manifest audit, preprocessing, and single-GPU training.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # audit
+    p_audit = sub.add_parser("audit", help="Validate a JSONL manifest against DATA_POLICY.md.")
+    p_audit.add_argument("--manifest", required=True, help="Path to manifest.jsonl.")
+    p_audit.add_argument(
+        "--check-audio",
+        action="store_true",
+        help="Verify that every audio_path exists on disk.",
+    )
+    p_audit.add_argument("--json", action="store_true", help="Emit structured JSON report.")
+
+    # preprocess
+    p_pre = sub.add_parser(
+        "preprocess", help="Condition audio, run single-source JS G2P, and cache training features."
+    )
+    p_pre.add_argument("--manifest", required=True, help="Path to compliant manifest.jsonl.")
+    p_pre.add_argument("--cache-dir", required=True, help="Output cache directory.")
+    p_pre.add_argument(
+        "--bert",
+        default=None,
+        help="Optional local ModernBERT directory or HuggingFace model ID.",
+    )
+    p_pre.add_argument("--runtime-dir", default=None, help="Optional path to runtime/ directory.")
+    p_pre.add_argument(
+        "--no-trim-silence",
+        action="store_true",
+        help="Disable leading/trailing silence trimming.",
+    )
+    p_pre.add_argument(
+        "--target-dbfs",
+        type=float,
+        default=-20.0,
+        help="Target RMS loudness in dBFS (default: -20.0).",
+    )
+    p_pre.add_argument("--device", default="auto", help="Device for ModernBERT feature extraction.")
+    p_pre.add_argument("--bert-batch-size", type=int, default=16, help="BERT inference batch size.")
+    p_pre.add_argument("--json", action="store_true", help="Emit structured JSON report.")
+
+    # train
+    p_tr = sub.add_parser("train", help="Run single-GPU AMP VITS2/GAN training or fine-tuning.")
+    p_tr.add_argument("--cache-dir", required=True, help="Preprocessed cache directory.")
+    p_tr.add_argument("--output-dir", required=True, help="Checkpoint and eval output directory.")
+    p_tr.add_argument("--max-steps", type=int, default=100, help="Total training steps.")
+    p_tr.add_argument("--batch-size", type=int, default=4, help="Training batch size.")
+    p_tr.add_argument("--learning-rate", type=float, default=2e-4, help="Peak learning rate.")
+    p_tr.add_argument("--weight-decay", type=float, default=0.01, help="AdamW weight decay.")
+    p_tr.add_argument("--warmup-steps", type=int, default=10, help="Linear warmup steps.")
+    p_tr.add_argument("--min-lr-ratio", type=float, default=0.01, help="Cosine minimum LR ratio.")
+    p_tr.add_argument("--max-grad-norm", type=float, default=1000.0, help="Gradient clipping norm.")
+    p_tr.add_argument("--mel-loss-factor", type=float, default=15.0)
+    p_tr.add_argument("--kl-loss-factor", type=float, default=1.0)
+    p_tr.add_argument("--duration-loss-factor", type=float, default=1.0)
+    p_tr.add_argument("--feature-loss-factor", type=float, default=1.0)
+    p_tr.add_argument("--adversarial-loss-factor", type=float, default=1.0)
+    p_tr.add_argument("--ema-decay", type=float, default=0.999, help="Generator EMA decay.")
+    p_tr.add_argument(
+        "--vocoder-lr-scale",
+        type=float,
+        default=1.0,
+        help="Relative LR multiplier for dec.* vocoder parameters.",
+    )
+    p_tr.add_argument("--val-ratio", type=float, default=0.05, help="Validation split fraction.")
+    p_tr.add_argument(
+        "--eval-interval", type=int, default=0, help="Validation/eval WAV step interval (0=off)."
+    )
+    p_tr.add_argument("--eval-samples", type=int, default=1, help="Number of eval WAVs per eval.")
+    p_tr.add_argument("--save-interval", type=int, default=50, help="Checkpoint save interval.")
+    p_tr.add_argument("--resume-from", default=None, help="Checkpoint path to resume from.")
+    p_tr.add_argument("--finetune-from", default=None, help="Base checkpoint path to finetune.")
+    p_tr.add_argument("--device", default="auto", help="Training device (auto/cuda/cpu).")
+    p_tr.add_argument("--no-amp", action="store_true", help="Disable CUDA automatic mixed precision.")
+    p_tr.add_argument("--seed", type=int, default=1234, help="Random seed.")
+    p_tr.add_argument("--json", action="store_true", help="Emit structured JSON report.")
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "audit":
+        try:
+            summary = validate_manifest(args.manifest, check_audio_exists=args.check_audio)
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {
+                            "ok": False,
+                            "error": str(exc),
+                            "violations": exc.violations,
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
+
+        payload = {
+            "ok": True,
+            "total_records": summary.total_records,
+            "speaker_ids": summary.speaker_ids,
+            "provenance_counts": summary.provenance_counts,
+        }
+        if args.json:
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Manifest OK: {summary.total_records} records, "
+                f"{len(summary.speaker_ids)} speaker(s), provenance={summary.provenance_counts}"
+            )
+        return 0
+
+    if args.command == "preprocess":
+        try:
+            summary = preprocess_dataset(
+                args.manifest,
+                args.cache_dir,
+                bert_model_or_path=args.bert,
+                runtime_dir=args.runtime_dir,
+                trim_silence=not args.no_trim_silence,
+                target_dbfs=args.target_dbfs,
+                device=args.device,
+                bert_batch_size=args.bert_batch_size,
+            )
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {"ok": False, "error": str(exc), "violations": exc.violations},
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
+
+        report = dataclasses.asdict(summary)
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Preprocessed {summary.kept_records}/{summary.total_records} records -> "
+                f"{summary.cache_dir} ({summary.num_speakers} speaker(s), {summary.sample_rate} Hz)"
+            )
+        return 0
+
+    if args.command == "train":
+        summary = train_model(
+            args.cache_dir,
+            args.output_dir,
+            max_steps=args.max_steps,
+            batch_size=args.batch_size,
+            learning_rate=args.learning_rate,
+            weight_decay=args.weight_decay,
+            warmup_steps=args.warmup_steps,
+            min_lr_ratio=args.min_lr_ratio,
+            max_grad_norm=args.max_grad_norm,
+            mel_loss_factor=args.mel_loss_factor,
+            kl_loss_factor=args.kl_loss_factor,
+            duration_loss_factor=args.duration_loss_factor,
+            feature_loss_factor=args.feature_loss_factor,
+            adversarial_loss_factor=args.adversarial_loss_factor,
+            ema_decay=args.ema_decay,
+            vocoder_lr_scale=args.vocoder_lr_scale,
+            val_ratio=args.val_ratio,
+            eval_interval=args.eval_interval,
+            eval_samples=args.eval_samples,
+            save_interval=args.save_interval,
+            resume_from=args.resume_from,
+            finetune_from=args.finetune_from,
+            device=args.device,
+            amp=not args.no_amp,
+            seed=args.seed,
+        )
+        report = dataclasses.asdict(summary)
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Training finished at step {summary.steps_completed} ({summary.device}, "
+                f"amp={summary.amp_dtype}): g={summary.final_g_loss:.4f} "
+                f"d={summary.final_d_loss:.4f} mel={summary.final_mel_loss:.4f} -> "
+                f"{summary.latest_checkpoint}"
+            )
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
