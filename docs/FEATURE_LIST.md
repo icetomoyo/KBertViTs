@@ -2,20 +2,20 @@
 
 > 全局唯一 Feature 登记表与顺序编号源（全仓递增，不再按版本重置为 `001`）。系统架构基线见 [ARCHITECTURE.md](ARCHITECTURE.md)，分版本设计块位于 `docs/features/`。
 
-Last Updated: 2026-12-19 11:57
+Last Updated: 2026-12-19 14:35
 
 ## Version Info
 
-- **Current Release**: `v0.1.0`
-- **Next Release**: `v0.2.0`
-- **Planned Versions**: `v0.2.0`
+- **Current Release**: `v0.2.0`
+- **Next Release**: `unplanned`
+- **Planned Versions**: _(none)_
 
 ## Version Summary
 
 | Version | Status | Features | Progress | Design Doc |
 | :--- | :--- | :---: | :---: | :--- |
 | `v0.1.0` | Released | 3 | 3 / 3 | [v0.1.0.md](features/v0.1.0.md) |
-| `v0.2.0` | InProgress | 1 | 0 / 1 | [v0.2.0.md](features/v0.2.0.md) |
+| `v0.2.0` | Released | 1 | 1 / 1 | [v0.2.0.md](features/v0.2.0.md) |
 
 ## Feature Index
 
@@ -24,7 +24,7 @@ Last Updated: 2026-12-19 11:57
 | `001` | 干净声学主干与 Clean-Room MAS | New | Critical | `v0.1.0` | Completed | [v0.1.0#001](features/v0.1.0.md#feature_001-干净声学主干与-clean-room-mas) |
 | `002` | ONNX 导出、数值校验与桌面 RTF 实测 | New | Critical | `v0.1.0` | Completed | [v0.1.0#002](features/v0.1.0.md#feature_002-onnx-导出数值校验与桌面-rtf-实测) |
 | `003` | 单源 JS 中英 G2P、零 Python Node 运行时与薄 CLI/Skill | New | Critical | `v0.1.0` | Completed | [v0.1.0#003](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill) |
-| `004` | 合规单卡训练、微调与合成语料过滤 | New | High | `v0.2.0` | InProgress | [v0.2.0#004](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤) |
+| `004` | 合规单卡训练、微调与合成语料过滤 | New | High | `v0.2.0` | Completed | [v0.2.0#004](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤) |
 
 ## Feature Details
 
@@ -47,13 +47,13 @@ Last Updated: 2026-12-19 11:57
 - **Design**: [docs/features/v0.1.0.md](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill)
 
 ### FEATURE_004: 合规单卡训练、微调与合成语料过滤
-- **Status**: InProgress (Started: 2026-12-19)
+- **Status**: Completed (Released: `v0.2.0`, Completed: 2026-12-19)
 - **Category**: New | **Priority**: High | **Planned**: `v0.2.0`
 - **Description**: 实现遵循 `DATA_POLICY.md` 的 `manifest.jsonl` 校验、零 FFmpeg 音频预处理（批调 `runtime` G2P 保证训练推理 100% 同源）、单卡 AMP 预训练与音色微调脚本，以及针对开源合成音频的 CER/音质/声纹过滤脚本。
 - **Design**: [docs/features/v0.2.0.md](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤)
 
 ## Summary
 
-- **Total**: 4 | **In Progress**: 1 | **Planned**: 0 | **Completed**: 3
+- **Total**: 4 | **In Progress**: 0 | **Planned**: 0 | **Completed**: 4
 - **By Priority**: Critical: 3, High: 1, Medium: 0, Low: 0
-- **Next Release (`v0.2.0`)**: 1 feature (1 in progress, 0 completed)
+- **Current Release (`v0.2.0`)**: 4 / 4 planned features completed
