@@ -1,0 +1,21 @@
+{
+  "name": "@kbertvits/runtime",
+  "version": "0.1.0",
+  "description": "Zero-Python pure-ESM ZH/EN G2P and ONNX Runtime TTS engine for KBertViTs",
+  "type": "module",
+  "license": "MPL-2.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "exports": {
+    "./g2p": "./src/g2p.mjs",
+    "./symbols": "./src/symbols.mjs"
+  },
+  "scripts": {
+    "test": "node --test --test-timeout=60000 test/*.test.mjs"
+  },
+  "dependencies": {
+    "cmu-pronouncing-dictionary": "3.0.0",
+    "pinyin-pro": "3.29.5"
+  }
+}

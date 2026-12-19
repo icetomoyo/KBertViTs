@@ -153,6 +153,8 @@ before merging.
 | `pypinyin` | Chinese G2P (training/reference) | MIT | Allowed |
 | `jieba` | Chinese word segmentation | MIT | Allowed |
 | `cmudict` | English pronunciation dictionary | BSD-2-Clause | Allowed |
+| `pinyin-pro` | Single-source Node ESM Chinese G2P (`runtime/`) | MIT | Allowed (aligned with KBot desktop) |
+| `cmu-pronouncing-dictionary` | Node ESM English pronunciation dictionary (`runtime/`, CMUdict data) | ISC (wrapper) / BSD-2-Clause (CMUdict data) | Allowed |
 
 > **Hard Gate**: Do NOT add `av` (PyAV), `torchcodec`, `ffmpeg-python` with GPL
 > binaries, or any `GPL`/`AGPL` package to this repository.
