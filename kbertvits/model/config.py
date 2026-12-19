@@ -18,23 +18,10 @@ from dataclasses import dataclass, field
 from .duration_predictor import StochasticDurationPredictorConfig
 from .flow import FlowConfig
 from .generator import GeneratorConfig
+from .posterior_encoder import PosteriorEncoderConfig
 from .speaker_encoder import SpeakerEncoderConfig
 from .spectral import MelConfig
 from .text_encoder import TextEncoderConfig
-
-
-@dataclass
-class PosteriorEncoderConfig:
-    """Configuration for the WaveNet posterior encoder (instantiated in training)."""
-
-    in_channels: int | None = None
-    out_channels: int = 192
-    hidden_channels: int = 192
-    kernel_size: int = 5
-    dilation_rate: int = 1
-    n_layers: int = 16
-    speaker_channels: int = 512
-    dropout: float = 0.0
 
 
 @dataclass
@@ -122,6 +109,7 @@ class VITSConfig:
     segment_size: int = 32
     aligner_noise_scale_initial: float = 0.01
     aligner_noise_scale_decay: float = 2e-6
+    aligner_backend: str = "auto"
 
     def __post_init__(self) -> None:
         self.resolve_dimensions()

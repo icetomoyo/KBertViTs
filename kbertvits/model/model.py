@@ -20,7 +20,9 @@ from .config import VITSConfig
 from .duration_predictor import MixedDurationPredictor
 from .flow import Flow
 from .generator import Generator
-from .prior import alignment_from_durations, expand_prior
+from .posterior_encoder import PosteriorEncoder
+from .prior import alignment_from_durations, durations_from_alignment, expand_prior
+from .segment_sampler import sample_segments
 from .speaker_encoder import SpeakerEncoder
 from .text_encoder import TextEncoder
 
@@ -35,10 +37,77 @@ class VITSModel(nn.Module):
         self.segment_size = config.segment_size
 
         self.enc_p = TextEncoder(config.text_encoder)
+        self.enc_q = PosteriorEncoder(config.posterior_encoder)
         self.flow = Flow(config.flow)
         self.dp = MixedDurationPredictor(config.duration_predictor)
         self.dec = Generator(config.generator)
         self.speaker_encoder = SpeakerEncoder(config.speaker_encoder)
+        # Lazily populated only inside training forward() so inference never imports kbertvits.align.
+        self._aligner: nn.Module | None = None
+
+    def _get_aligner(self) -> nn.Module:
+        if self._aligner is None:
+            from kbertvits.align import Aligner, AlignerConfig
+
+            self._aligner = Aligner(
+                AlignerConfig(
+                    noise_scale_initial=self.config.aligner_noise_scale_initial,
+                    noise_scale_decay=self.config.aligner_noise_scale_decay,
+                    backend=self.config.aligner_backend,  # type: ignore[arg-type]
+                )
+            )
+        self._aligner.train(self.training)
+        return self._aligner
+
+    def forward(
+        self,
+        phone: Tensor,
+        phone_lengths: Tensor,
+        bert: Tensor,
+        spec: Tensor,
+        spec_lengths: Tensor,
+        speaker_id: Tensor,
+        *,
+        global_step: int = 0,
+    ) -> tuple[
+        Tensor,
+        Tensor,
+        Tensor,
+        Tensor,
+        Tensor,
+        Tensor,
+        tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor],
+    ]:
+        """Run training forward pass using lazily loaded clean-room MAS alignment.
+
+        Returns:
+            Tuple ``(audio, l_length, attn, ids_slice, x_mask, spec_mask,
+            (z, z_p, m_p, logs_p, m_q, logs_q))``.
+        """
+        g = self.speaker_encoder(speaker_id, spec, spec_lengths)
+        x, m_p, logs_p, x_mask = self.enc_p(phone, phone_lengths, bert, g)
+        z, m_q, logs_q, spec_mask = self.enc_q(spec, spec_lengths, g)
+        z_p = self.flow(z, spec_mask, g)
+
+        aligner = self._get_aligner()
+        attn = aligner(z_p, m_p, logs_p, x_mask, spec_mask, global_step=global_step)
+        w = durations_from_alignment(attn)
+        l_length = self.dp(x, x_mask, w, g)
+
+        m_p = expand_prior(attn, m_p)
+        logs_p = expand_prior(attn, logs_p)
+        z_slice, ids_slice, _ = sample_segments(z, spec_lengths, self.segment_size)
+        audio = self.dec(z_slice, g)
+
+        return (
+            audio,
+            l_length,
+            attn,
+            ids_slice,
+            x_mask,
+            spec_mask,
+            (z, z_p, m_p, logs_p, m_q, logs_q),
+        )
 
     @torch.no_grad()
     def infer(
