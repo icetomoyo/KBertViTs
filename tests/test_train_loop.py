@@ -232,17 +232,37 @@ def test_bucket_sampler_dataset_filtering_and_collate(tmp_path: Path) -> None:
     with torch.no_grad():
         lin_a.weight.fill_(1.0)
         lin_a.bias.zero_()
-    ema = ModelEMA(lin_a, decay=0.5)
+    ema = ModelEMA(lin_a, decay=0.5, warmup=False)
     with torch.no_grad():
         lin_a.weight.fill_(3.0)
     ema.update(lin_a)
-    ema_clone = ModelEMA(lin_b, decay=0.5)
+    ema_clone = ModelEMA(lin_b, decay=0.5, warmup=False)
     ema_clone.load_state_dict(ema.state_dict())
     ema_clone.apply_to(lin_b)
     assert torch.allclose(lin_b.weight, torch.full_like(lin_b.weight, 2.0))
     assert TrainConfig(max_steps=10).ema_decay == 0.999
     with pytest.raises(ValueError):
         TrainConfig(ema_decay=1.0)
+
+
+def test_model_ema_warmup_eliminates_random_init_leakage() -> None:
+    """Regression: default EMA(decay=0.999) must warm up so early steps don't leak random init."""
+    lin = nn.Linear(4, 2, bias=False)
+    with torch.no_grad():
+        lin.weight.zero_()
+    ema = ModelEMA(lin, decay=0.999)
+
+    with torch.no_grad():
+        lin.weight.fill_(1.0)
+    for _ in range(100):
+        ema.update(lin)
+
+    out = nn.Linear(4, 2, bias=False)
+    ema.apply_to(out)
+    # Without warmup decay, 1 - 0.999**100 = 0.095 (90.5% random init leakage!).
+    # With standard (1 + n)/(10 + n) warmup, residual init weight after 100 steps is < 0.001.
+    assert float(out.weight.mean().item()) > 0.99
+    assert ema.num_updates == 100
 
 
 def test_end_to_end_train_ema_eval_resume_and_onnx_export(tmp_path: Path) -> None:

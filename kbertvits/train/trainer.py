@@ -128,24 +128,41 @@ class TrainSummary:
 class ModelEMA:
     """Lightweight exponential moving average shadow tracker for generator weights."""
 
-    def __init__(self, model: nn.Module, decay: float = 0.999) -> None:
+    def __init__(self, model: nn.Module, decay: float = 0.999, *, warmup: bool = True) -> None:
         if not (0.0 <= decay < 1.0):
             raise ValueError(f"EMA decay must be in [0.0, 1.0), got {decay}")
         self.decay = float(decay)
+        self.warmup = bool(warmup)
+        self.num_updates = 0
         self.shadow: dict[str, Tensor] = {
             name: tensor.detach().clone().float() if tensor.is_floating_point() else tensor.detach().clone()
             for name, tensor in model.state_dict().items()
         }
 
+    def effective_decay(self) -> float:
+        if not self.warmup:
+            return self.decay
+        return min(self.decay, (1.0 + self.num_updates) / (10.0 + self.num_updates))
+
     @torch.no_grad()
     def update(self, model: nn.Module) -> None:
+        self.num_updates += 1
+        eff_decay = self.effective_decay()
         for name, tensor in model.state_dict().items():
             target = self.shadow[name]
             src = tensor.detach().to(device=target.device, dtype=target.dtype)
             if target.is_floating_point():
-                target.mul_(self.decay).add_(src, alpha=1.0 - self.decay)
+                target.mul_(eff_decay).add_(src, alpha=1.0 - eff_decay)
             else:
                 target.copy_(src)
+
+    @torch.no_grad()
+    def sync_from(self, model: nn.Module) -> None:
+        """Reset shadow weights directly to ``model`` (used after loading finetune weights)."""
+        self.num_updates = 0
+        for name, tensor in model.state_dict().items():
+            target = self.shadow[name]
+            target.copy_(tensor.detach().to(device=target.device, dtype=target.dtype))
 
     def state_dict(self) -> dict[str, Tensor]:
         return {name: tensor.detach().cpu().clone() for name, tensor in self.shadow.items()}
@@ -340,6 +357,7 @@ def _save_checkpoint_and_speakers(
     payload = {
         "generator": gen_state,
         "ema_generator": ema_state,
+        "ema_num_updates": int(ema.num_updates) if ema is not None else 0,
         "discriminator": disc_state,
         "optimizers": {
             "generator": opt_g.state_dict(),
@@ -437,16 +455,18 @@ def _run_validation_and_eval_wavs(
                 bert = torch.zeros((1, len(phone_ids), bert_channels), dtype=torch.float32, device=device)
                 speaker_id = torch.zeros((1,), dtype=torch.int64, device=device)
 
-                audio_hat, _, _, _ = generator.infer(
-                    phone,
-                    phone_lengths,
-                    bert,
-                    speaker_id,
-                    noise_scale=0.0,
-                    length_scale=1.0,
-                    noise_scale_w=0.0,
-                    sdp_ratio=0.0,
-                )
+                with torch.random.fork_rng(devices=[device] if device.type == "cuda" else []):
+                    torch.manual_seed(1234 + prompt_idx)
+                    audio_hat, _, _, _ = generator.infer(
+                        phone,
+                        phone_lengths,
+                        bert,
+                        speaker_id,
+                        noise_scale=0.667,
+                        length_scale=1.0,
+                        noise_scale_w=0.8,
+                        sdp_ratio=0.5,
+                    )
                 wav_np = audio_hat.squeeze().detach().cpu().float().numpy()
                 wav_path = output_dir / "eval" / f"step_{step}_prompt_{prompt_idx}.wav"
                 _write_pcm16_wav(wav_path, wav_np, sample_rate)
@@ -461,16 +481,18 @@ def _run_validation_and_eval_wavs(
                 bert = item["bert"].unsqueeze(0).to(device)
                 speaker_id = torch.tensor([item["speaker_id"]], dtype=torch.int64, device=device)
 
-                audio_hat, _, _, _ = generator.infer(
-                    phone,
-                    phone_lengths,
-                    bert,
-                    speaker_id,
-                    noise_scale=0.0,
-                    length_scale=1.0,
-                    noise_scale_w=0.0,
-                    sdp_ratio=0.0,
-                )
+                with torch.random.fork_rng(devices=[device] if device.type == "cuda" else []):
+                    torch.manual_seed(1234 + idx)
+                    audio_hat, _, _, _ = generator.infer(
+                        phone,
+                        phone_lengths,
+                        bert,
+                        speaker_id,
+                        noise_scale=0.667,
+                        length_scale=1.0,
+                        noise_scale_w=0.8,
+                        sdp_ratio=0.5,
+                    )
                 wav_np = audio_hat.squeeze().detach().cpu().float().numpy()
                 wav_path = output_dir / "eval" / f"step_{step}_{item['id']}.wav"
                 _write_pcm16_wav(wav_path, wav_np, sample_rate)
@@ -667,6 +689,7 @@ def train_model(
         generator.load_state_dict(ckpt["generator"], strict=True)
         if ema is not None and ckpt.get("ema_generator") is not None:
             ema.load_state_dict(ckpt["ema_generator"])
+            ema.num_updates = int(ckpt.get("ema_num_updates", step))
         if ckpt.get("discriminator") is not None:
             discriminator.load_state_dict(ckpt["discriminator"], strict=True)
 
@@ -701,6 +724,8 @@ def train_model(
                 scaler_d.load_state_dict(scaler_state["discriminator"])
     elif finetune_from is not None and ckpt is not None:
         _load_finetune_weights(generator, ckpt)
+        if ema is not None:
+            ema.sync_from(generator)
         if ckpt.get("discriminator") is not None:
             disc_src = ckpt["discriminator"]
             disc_dst = discriminator.state_dict()
