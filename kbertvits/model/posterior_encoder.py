@@ -72,5 +72,6 @@ class PosteriorEncoder(nn.Module):
         h = self.enc(h, x_mask, speaker_embedding=speaker_embedding)
         stats = self.proj(h) * x_mask
         m, logs = stats.split(self.out_channels, dim=1)
+        logs = logs.clamp(min=-8.0, max=2.5) * x_mask
         z = (m + torch.randn_like(m) * torch.exp(logs)) * x_mask
         return z, m, logs, x_mask

@@ -714,3 +714,36 @@ def test_train_model_eval_prompts_synthesizes_valid_wav(tmp_path: Path) -> None:
         assert wf.getnchannels() == 1
         assert wf.getsampwidth() == 2
         assert wf.getnframes() > 0
+
+
+def test_train_model_segment_size_override_and_checkpoint_pruning(tmp_path: Path) -> None:
+    cfg = _fast_vits_config(num_speakers=2)
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+        durations=[0.60, 0.65, 0.70, 0.75],
+    )
+    out_dir = tmp_path / "prune_run"
+
+    summary = train_model(
+        cache_dir,
+        out_dir,
+        config=cfg,
+        max_steps=3,
+        batch_size=2,
+        warmup_steps=0,
+        val_ratio=0.0,
+        save_interval=1,
+        keep_last_checkpoints=1,
+        segment_size=12,
+        device="cpu",
+        amp=False,
+        seed=7,
+    )
+    assert summary.steps_completed == 3
+    step_ckpts = sorted(p.name for p in out_dir.glob("checkpoint_step_*.pt"))
+    assert step_ckpts == ["checkpoint_step_3.pt"]
+    assert (out_dir / "checkpoint_latest.pt").is_file()
+    payload = torch.load(str(out_dir / "checkpoint_latest.pt"), map_location="cpu", weights_only=True)
+    assert payload["model_config"]["segment_size"] == 12

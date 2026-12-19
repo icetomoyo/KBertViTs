@@ -77,6 +77,7 @@ class TrainConfig:
     eval_prompts: tuple[str, ...] | None = None
     runtime_dir: str | None = None
     save_interval: int = 50
+    keep_last_checkpoints: int = 0
     num_workers: int = 0
     cache_in_memory: bool = False
     device: str = "auto"
@@ -88,6 +89,10 @@ class TrainConfig:
             raise ValueError("max_steps, batch_size, and save_interval must be >= 1")
         if self.num_workers < 0:
             raise ValueError(f"num_workers must be >= 0, got {self.num_workers}")
+        if self.keep_last_checkpoints < 0:
+            raise ValueError(
+                f"keep_last_checkpoints must be >= 0, got {self.keep_last_checkpoints}"
+            )
         if self.learning_rate <= 0.0 or self.max_grad_norm <= 0.0 or self.vocoder_lr_scale <= 0.0:
             raise ValueError("learning_rate, max_grad_norm, and vocoder_lr_scale must be > 0")
         if self.warmup_steps < 0 or self.eval_interval < 0 or self.eval_samples < 0:
@@ -386,6 +391,18 @@ def _save_checkpoint_and_speakers(
     _atomic_torch_save(payload, step_ckpt)
     _atomic_torch_save(payload, latest_ckpt)
 
+    if train_config.keep_last_checkpoints > 0:
+        step_ckpts = sorted(
+            (
+                (int(p.stem.removeprefix("checkpoint_step_")), p)
+                for p in output_dir.glob("checkpoint_step_*.pt")
+                if p.stem.removeprefix("checkpoint_step_").isdigit()
+            ),
+            key=lambda item: item[0],
+        )
+        for _, old_ckpt in step_ckpts[: -train_config.keep_last_checkpoints]:
+            old_ckpt.unlink(missing_ok=True)
+
     speaker_source = ema_state if ema_state is not None else gen_state
     speakers_map = _extract_speaker_embeddings(speaker_source, speaker_to_id)
     speakers_path = output_dir / "speakers.json"
@@ -534,9 +551,11 @@ def train_model(
     eval_prompts: Sequence[str] | None = None,
     runtime_dir: str | Path | None = None,
     save_interval: int = 50,
+    keep_last_checkpoints: int = 0,
     num_workers: int = 0,
     cache_in_memory: bool = False,
     generator_activation: str | None = None,
+    segment_size: int | None = None,
     resume_from: str | Path | None = None,
     finetune_from: str | Path | None = None,
     device: str = "auto",
@@ -568,6 +587,7 @@ def train_model(
         eval_prompts=tuple(eval_prompts) if eval_prompts is not None and not isinstance(eval_prompts, str) else eval_prompts,  # type: ignore[arg-type]
         runtime_dir=str(runtime_dir) if runtime_dir is not None else None,
         save_interval=save_interval,
+        keep_last_checkpoints=keep_last_checkpoints,
         num_workers=num_workers,
         cache_in_memory=cache_in_memory,
         device=device,
@@ -612,6 +632,10 @@ def train_model(
 
     if generator_activation is not None:
         model_cfg.generator.activation = str(generator_activation)
+    if segment_size is not None:
+        if int(segment_size) < 1:
+            raise ValueError(f"segment_size must be >= 1, got {segment_size}")
+        model_cfg.segment_size = int(segment_size)
 
     train_dataset = CachedSpeechDataset(
         cache_path,

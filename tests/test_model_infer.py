@@ -439,3 +439,31 @@ assert not loaded, f"Forbidden modules loaded during inference: {loaded}"
         check=False,
     )
     assert proc.returncode == 0, f"Subprocess failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
+def test_text_and_posterior_encoders_clamp_logs_for_fp16_safety() -> None:
+    cfg = _tiny_fast_config(num_speakers=2, n_vocab=32)
+    model = VITSModel(cfg).eval()
+    with torch.no_grad():
+        # Force extreme positive and negative biases on the logs half of proj.
+        c = model.enc_p.out_channels
+        model.enc_p.proj.bias[c : c + c // 2].fill_(50.0)
+        model.enc_p.proj.bias[c + c // 2 :].fill_(-50.0)
+        model.enc_q.proj.bias[c : c + c // 2].fill_(50.0)
+        model.enc_q.proj.bias[c + c // 2 :].fill_(-50.0)
+
+        phone = torch.randint(0, 32, (1, 5))
+        phone_lengths = torch.tensor([5], dtype=torch.long)
+        bert = torch.randn(1, 5, cfg.text_encoder.bert_channels)
+        spec = torch.randn(1, cfg.posterior_encoder.in_channels, 12)
+        spec_lengths = torch.tensor([12], dtype=torch.long)
+        g = model.speaker_encoder.inference(speaker_id=torch.tensor([0]))
+
+        _, _, logs_p, _ = model.enc_p(phone, phone_lengths, bert, g)
+        z, _, logs_q, _ = model.enc_q(spec, spec_lengths, g)
+
+    assert float(logs_p.max().item()) <= 2.5 + 1e-6
+    assert float(logs_p.min().item()) >= -8.0 - 1e-6
+    assert float(logs_q.max().item()) <= 2.5 + 1e-6
+    assert float(logs_q.min().item()) >= -8.0 - 1e-6
+    assert torch.isfinite(z).all()

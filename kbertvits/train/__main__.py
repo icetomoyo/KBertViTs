@@ -100,6 +100,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_tr.add_argument("--runtime-dir", default=None, help="Optional path to runtime/ directory.")
     p_tr.add_argument("--save-interval", type=int, default=50, help="Checkpoint save interval.")
+    p_tr.add_argument(
+        "--keep-last-checkpoints",
+        type=int,
+        default=0,
+        help="Keep only the N most recent step checkpoints (0=keep all).",
+    )
+    p_tr.add_argument(
+        "--segment-size",
+        type=int,
+        default=None,
+        help="Optional override for training audio segment length in frames (e.g. 64 on A100).",
+    )
     p_tr.add_argument("--num-workers", type=int, default=0, help="DataLoader worker processes.")
     p_tr.add_argument(
         "--cache-in-memory",
@@ -221,9 +233,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 eval_prompts=args.eval_prompt,
                 runtime_dir=args.runtime_dir,
                 save_interval=args.save_interval,
+                keep_last_checkpoints=args.keep_last_checkpoints,
                 num_workers=args.num_workers,
                 cache_in_memory=args.cache_in_memory,
                 generator_activation=args.activation,
+                segment_size=args.segment_size,
                 resume_from=args.resume_from,
                 finetune_from=args.finetune_from,
                 device=args.device,

@@ -80,4 +80,5 @@ class TextEncoder(nn.Module):
         phone_mask = valid.unsqueeze(1).to(dtype=x.dtype)
         stats = self.proj(x) * phone_mask
         m, logs = stats.split(self.out_channels, dim=1)
+        logs = logs.clamp(min=-8.0, max=2.5) * phone_mask
         return x, m, logs, phone_mask
