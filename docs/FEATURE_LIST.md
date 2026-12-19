@@ -2,7 +2,7 @@
 
 > 全局唯一 Feature 登记表与顺序编号源（全仓递增，不再按版本重置为 `001`）。系统架构基线见 [ARCHITECTURE.md](ARCHITECTURE.md)，分版本设计块位于 `docs/features/`。
 
-Last Updated: 2026-12-19 09:33
+Last Updated: 2026-12-19 10:44
 
 ## Version Info
 
@@ -22,8 +22,8 @@ Last Updated: 2026-12-19 09:33
 | ID | Title | Category | Priority | Version | Status | Design |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `001` | 干净声学主干与 Clean-Room MAS | New | Critical | `v0.1.0` | InProgress | [v0.1.0#001](features/v0.1.0.md#feature_001-干净声学主干与-clean-room-mas) |
-| `002` | ONNX 导出、数值校验与桌面 RTF 实测 | New | Critical | `v0.1.0` | Planned | [v0.1.0#002](features/v0.1.0.md#feature_002-onnx-导出数值校验与桌面-rtf-实测) |
-| `003` | 单源 JS 中英 G2P、零 Python Node 运行时与薄 CLI/Skill | New | Critical | `v0.1.0` | Planned | [v0.1.0#003](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill) |
+| `002` | ONNX 导出、数值校验与桌面 RTF 实测 | New | Critical | `v0.1.0` | InProgress | [v0.1.0#002](features/v0.1.0.md#feature_002-onnx-导出数值校验与桌面-rtf-实测) |
+| `003` | 单源 JS 中英 G2P、零 Python Node 运行时与薄 CLI/Skill | New | Critical | `v0.1.0` | InProgress | [v0.1.0#003](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill) |
 | `004` | 合规单卡训练、微调与合成语料过滤 | New | High | `v0.2.0` | Planned | [v0.2.0#004](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤) |
 
 ## Feature Details
@@ -35,13 +35,13 @@ Last Updated: 2026-12-19 09:33
 - **Design**: [docs/features/v0.1.0.md](features/v0.1.0.md#feature_001-干净声学主干与-clean-room-mas)
 
 ### FEATURE_002: ONNX 导出、数值校验与桌面 RTF 实测
-- **Status**: Planned
+- **Status**: InProgress (Started: 2026-12-19)
 - **Category**: New | **Priority**: Critical | **Planned**: `v0.1.0`
 - **Description**: 实现 `weight_norm` 预融合、`vits_infer.onnx` 与 `modernbert.onnx` 动态轴导出、PyTorch vs ONNX Runtime 确定性数值对齐检查，以及本机纯 CPU / DirectML 真实 RTF 与峰值内存实测，第一时间验证桌面端可行性。
 - **Design**: [docs/features/v0.1.0.md](features/v0.1.0.md#feature_002-onnx-导出数值校验与桌面-rtf-实测)
 
 ### FEATURE_003: 单源 JS 中英 G2P、零 Python Node 运行时与薄 CLI/Skill
-- **Status**: Planned
+- **Status**: InProgress (Started: 2026-12-19)
 - **Category**: New | **Priority**: Critical | **Planned**: `v0.1.0`
 - **Description**: 在 `runtime/` 实现唯一纯 JS 中英 G2P（复用 KBot 同款 `pinyin-pro` + 精简 CMUdict）、零 Python `onnxruntime-node` 流式分句 WAV 推理引擎（直接嵌入 KBot），并附带极薄 `synth`/`bench` CLI 与 `skills/kbertvits/SKILL.md`。
 - **Design**: [docs/features/v0.1.0.md](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill)
@@ -54,6 +54,6 @@ Last Updated: 2026-12-19 09:33
 
 ## Summary
 
-- **Total**: 4 | **In Progress**: 1 | **Planned**: 3 | **Completed**: 0
+- **Total**: 4 | **In Progress**: 3 | **Planned**: 1 | **Completed**: 0
 - **By Priority**: Critical: 3, High: 1, Medium: 0, Low: 0
-- **Next Release (`v0.1.0`)**: 3 features (1 in progress, 0 completed)
+- **Next Release (`v0.1.0`)**: 3 features (3 in progress, 0 completed)
