@@ -7,9 +7,14 @@
   "engines": {
     "node": ">=22.13.0"
   },
+  "main": "./src/index.mjs",
   "exports": {
+    ".": "./src/index.mjs",
     "./g2p": "./src/g2p.mjs",
-    "./symbols": "./src/symbols.mjs"
+    "./symbols": "./src/symbols.mjs",
+    "./tokenizer": "./src/tokenizer.mjs",
+    "./wav": "./src/wav.mjs",
+    "./synthesizer": "./src/synthesizer.mjs"
   },
   "scripts": {
     "test": "node --test --test-timeout=60000 test/*.test.mjs"
@@ -17,5 +22,16 @@
   "dependencies": {
     "cmu-pronouncing-dictionary": "3.0.0",
     "pinyin-pro": "3.29.5"
+  },
+  "peerDependencies": {
+    "onnxruntime-node": ">=1.19.0"
+  },
+  "peerDependenciesMeta": {
+    "onnxruntime-node": {
+      "optional": false
+    }
+  },
+  "devDependencies": {
+    "onnxruntime-node": "1.31.1"
   }
 }
