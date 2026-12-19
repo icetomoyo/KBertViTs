@@ -51,4 +51,4 @@ def alignment_from_durations(durations: Tensor, text_mask: Tensor) -> tuple[Tens
 
 def expand_prior(alignment: Tensor, stats: Tensor) -> Tensor:
     """Project phoneme-level prior statistics ``(B, C, T_x)`` onto frames ``(B, C, T_mel)``."""
-    return torch.matmul(stats, alignment.squeeze(1).transpose(1, 2))
+    return torch.matmul(stats, alignment[:, 0, :, :].transpose(1, 2))
