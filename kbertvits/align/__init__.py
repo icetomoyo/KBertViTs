@@ -6,3 +6,14 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Clean-room Monotonic Alignment Search (training-only; zero AGPL provenance)."""
+
+from .aligner import Aligner, AlignerConfig
+from .mas import BackendName, maximum_path, numba_available
+
+__all__ = [
+    "Aligner",
+    "AlignerConfig",
+    "BackendName",
+    "maximum_path",
+    "numba_available",
+]
