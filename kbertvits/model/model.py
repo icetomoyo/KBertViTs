@@ -27,6 +27,57 @@ from .speaker_encoder import SpeakerEncoder
 from .text_encoder import TextEncoder
 
 
+def infer_from_embedding(
+    enc_p: nn.Module,
+    dp: nn.Module,
+    flow: nn.Module,
+    dec: nn.Module,
+    phone: Tensor,
+    phone_lengths: Tensor,
+    bert: Tensor,
+    speaker_embedding: Tensor,
+    *,
+    noise_scale: float | Tensor = 0.667,
+    length_scale: float | Tensor = 1.0,
+    noise_scale_w: float | Tensor = 0.8,
+    sdp_ratio: float | Tensor = 0.5,
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    """Run acoustic inference given a pre-resolved speaker embedding ``(B, C, 1)``.
+
+    Shared by ``VITSModel.infer()`` and ``VITSInferenceExportWrapper.forward()``
+    so PyTorch inference and ONNX export cannot drift.
+    """
+    x, m_p, logs_p, x_mask = enc_p(phone, phone_lengths, bert, speaker_embedding)
+    durations = dp.predict_durations(
+        x,
+        x_mask,
+        speaker_embedding,
+        sdp_ratio=sdp_ratio,
+        noise_scale=noise_scale_w,
+        length_scale=length_scale,
+    )
+    attn, spec_mask = alignment_from_durations(durations, x_mask)
+    m_p = expand_prior(attn, m_p)
+    logs_p = expand_prior(attn, logs_p)
+
+    if isinstance(noise_scale, Tensor):
+        scale_t = noise_scale.to(device=m_p.device, dtype=m_p.dtype)
+        eps = torch.where(
+            scale_t == 0,
+            torch.zeros_like(m_p),
+            torch.randn_like(m_p) * scale_t,
+        )
+        z_p = (m_p + eps * torch.exp(logs_p)) * spec_mask
+    elif noise_scale == 0:
+        z_p = m_p * spec_mask
+    else:
+        z_p = (m_p + torch.randn_like(m_p) * torch.exp(logs_p) * noise_scale) * spec_mask
+
+    z = flow(z_p, spec_mask, speaker_embedding, reverse=True)
+    audio = dec(z * spec_mask, speaker_embedding)
+    return audio, attn, spec_mask, durations
+
+
 class VITSModel(nn.Module):
     """Non-autoregressive acoustic backbone with ONNX-friendly deterministic inference."""
 
@@ -153,35 +204,20 @@ class VITSModel(nn.Module):
                     f"got {tuple(g.shape)}"
                 )
 
-            x, m_p, logs_p, x_mask = self.enc_p(phone, phone_lengths, bert, g)
-            durations = self.dp.predict_durations(
-                x,
-                x_mask,
+            return infer_from_embedding(
+                self.enc_p,
+                self.dp,
+                self.flow,
+                self.dec,
+                phone,
+                phone_lengths,
+                bert,
                 g,
-                sdp_ratio=sdp_ratio,
-                noise_scale=noise_scale_w,
+                noise_scale=noise_scale,
                 length_scale=length_scale,
+                noise_scale_w=noise_scale_w,
+                sdp_ratio=sdp_ratio,
             )
-            attn, spec_mask = alignment_from_durations(durations, x_mask)
-            m_p = expand_prior(attn, m_p)
-            logs_p = expand_prior(attn, logs_p)
-
-            if isinstance(noise_scale, Tensor):
-                scale_t = noise_scale.to(device=m_p.device, dtype=m_p.dtype)
-                eps = torch.where(
-                    scale_t == 0,
-                    torch.zeros_like(m_p),
-                    torch.randn_like(m_p) * scale_t,
-                )
-                z_p = (m_p + eps * torch.exp(logs_p)) * spec_mask
-            elif noise_scale == 0:
-                z_p = m_p * spec_mask
-            else:
-                z_p = (m_p + torch.randn_like(m_p) * torch.exp(logs_p) * noise_scale) * spec_mask
-
-            z = self.flow(z_p, spec_mask, g, reverse=True)
-            audio = self.dec(z * spec_mask, g)
-            return audio, attn, spec_mask, durations
         finally:
             if was_training:
                 self.train(True)

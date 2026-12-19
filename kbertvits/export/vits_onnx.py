@@ -10,8 +10,6 @@
 from __future__ import annotations
 
 import copy
-import warnings
-from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,13 +18,12 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import torch
-from onnxruntime.transformers import float16 as ort_float16
 from torch import Tensor, nn
 from torch.nn.utils import parametrize
 
-from kbertvits.model.model import VITSModel
-from kbertvits.model.prior import alignment_from_durations, expand_prior
-from kbertvits.model.stable_audio import SnakeBeta
+from kbertvits.model.model import VITSModel, infer_from_embedding
+
+from ._onnx_utils import export_torch_to_onnx, replace_export_ops
 
 VITS_ONNX_INPUT_NAMES: tuple[str, ...] = (
     "phone",
@@ -40,32 +37,6 @@ VITS_ONNX_INPUT_NAMES: tuple[str, ...] = (
 )
 VITS_ONNX_OUTPUT_NAMES: tuple[str, ...] = ("audio", "durations")
 
-# Ops kept in FP32 during FP16 conversion to protect normalization, SnakeBeta
-# periodic activations, duration scaling, and alignment masks from overflow/NaN.
-_FP16_SENSITIVE_OPS: tuple[str, ...] = (
-    "LayerNormalization",
-    "RMSNormalization",
-    "Sin",
-    "Cos",
-    "Pow",
-    "Exp",
-    "Div",
-    "Reciprocal",
-    "Sqrt",
-    "ReduceMean",
-    "Softmax",
-    "RandomNormalLike",
-    "Ceil",
-    "Equal",
-    "Less",
-    "GreaterOrEqual",
-    "Where",
-    "IsNaN",
-    "Loop",
-    "If",
-)
-
-
 @dataclass(frozen=True)
 class ParityResult:
     """Numerical parity verification summary between PyTorch and ONNX Runtime."""
@@ -74,62 +45,6 @@ class ParityResult:
     max_abs_diff: float
     mean_abs_diff: float
     checked_lengths: tuple[int, ...]
-
-
-class _ExportRMSNorm(nn.Module):
-    """Opset-18-standard RMSNorm equivalent (bit-exact with ``nn.RMSNorm``)."""
-
-    def __init__(self, rms_norm: nn.RMSNorm) -> None:
-        super().__init__()
-        self.eps = (
-            float(rms_norm.eps)
-            if rms_norm.eps is not None
-            else float(torch.finfo(torch.float32).eps)
-        )
-        if rms_norm.weight is not None:
-            self.weight: nn.Parameter | None = nn.Parameter(rms_norm.weight.detach().clone())
-        else:
-            self.weight = None
-
-    def forward(self, x: Tensor) -> Tensor:
-        x_f = x.float()
-        normed = x_f * torch.rsqrt(x_f.pow(2).mean(dim=-1, keepdim=True) + self.eps)
-        out = normed.to(x.dtype)
-        return out * self.weight if self.weight is not None else out
-
-
-class _ExportSnakeBeta(nn.Module):
-    """Inference-folded SnakeBeta precomputing ``alpha`` and ``1 / (beta + eps)``."""
-
-    alpha: Tensor
-    inv_beta: Tensor
-
-    def __init__(self, snake: SnakeBeta) -> None:
-        super().__init__()
-        with torch.no_grad():
-            alpha = snake.alpha.detach().float()
-            beta = snake.beta.detach().float()
-            if snake.alpha_logscale:
-                alpha = torch.exp(alpha)
-                beta = torch.exp(beta)
-            inv_beta = 1.0 / (beta + snake.no_div_by_zero)
-        self.register_buffer("alpha", alpha.to(dtype=snake.alpha.dtype).clone())
-        self.register_buffer("inv_beta", inv_beta.to(dtype=snake.beta.dtype).clone())
-
-    def forward(self, x: Tensor) -> Tensor:
-        s = torch.sin(x * self.alpha)
-        return x + self.inv_beta * (s * s)
-
-
-def _replace_export_ops(module: nn.Module) -> None:
-    """Swap export-copy submodules with Opset-18 / FP16-safe algebraic equivalents."""
-    for name, child in list(module.named_children()):
-        if isinstance(child, nn.RMSNorm):
-            setattr(module, name, _ExportRMSNorm(child))
-        elif isinstance(child, SnakeBeta):
-            setattr(module, name, _ExportSnakeBeta(child))
-        else:
-            _replace_export_ops(child)
 
 
 def strip_weight_norm(module: nn.Module) -> nn.Module:
@@ -174,7 +89,7 @@ class VITSInferenceExportWrapper(nn.Module):
         self.dp = strip_weight_norm(model.dp)
         self.flow = strip_weight_norm(model.flow)
         self.dec = strip_weight_norm(model.dec)
-        _replace_export_ops(self)
+        replace_export_ops(self)
 
         self.n_vocab = model.config.text_encoder.n_vocab
         self.bert_channels = model.config.text_encoder.bert_channels
@@ -192,29 +107,20 @@ class VITSInferenceExportWrapper(nn.Module):
         noise_scale_w: Tensor,
         sdp_ratio: Tensor,
     ) -> tuple[Tensor, Tensor]:
-        x, m_p, logs_p, x_mask = self.enc_p(phone, phone_lengths, bert, speaker_embedding)
-        durations = self.dp.predict_durations(
-            x,
-            x_mask,
+        audio, _, _, durations = infer_from_embedding(
+            self.enc_p,
+            self.dp,
+            self.flow,
+            self.dec,
+            phone,
+            phone_lengths,
+            bert,
             speaker_embedding,
-            sdp_ratio=sdp_ratio,
-            noise_scale=noise_scale_w,
+            noise_scale=noise_scale,
             length_scale=length_scale,
+            noise_scale_w=noise_scale_w,
+            sdp_ratio=sdp_ratio,
         )
-        attn, spec_mask = alignment_from_durations(durations, x_mask)
-        m_p = expand_prior(attn, m_p)
-        logs_p = expand_prior(attn, logs_p)
-
-        scale_t = noise_scale.to(device=m_p.device, dtype=m_p.dtype)
-        eps = torch.where(
-            scale_t == 0,
-            torch.zeros_like(m_p),
-            torch.randn_like(m_p) * scale_t,
-        )
-        z_p = (m_p + eps * torch.exp(logs_p)) * spec_mask
-
-        z = self.flow(z_p, spec_mask, speaker_embedding, reverse=True)
-        audio = self.dec(z * spec_mask, speaker_embedding)
         return audio, durations
 
 
@@ -254,51 +160,6 @@ def _make_dummy_inputs(
     )
 
 
-def _topological_sort_graph(graph: onnx.GraphProto) -> None:
-    """Restore topological node order after FP16 cast insertion passes."""
-    nodes = list(graph.node)
-    producer = {out: idx for idx, node in enumerate(nodes) for out in node.output if out}
-    indegree = [0] * len(nodes)
-    dependents: list[list[int]] = [[] for _ in range(len(nodes))]
-
-    for idx, node in enumerate(nodes):
-        seen: set[int] = set()
-        for inp in node.input:
-            src = producer.get(inp)
-            if src is not None and src not in seen:
-                seen.add(src)
-                dependents[src].append(idx)
-                indegree[idx] += 1
-
-    queue = deque(idx for idx, deg in enumerate(indegree) if deg == 0)
-    ordered: list[onnx.NodeProto] = []
-    while queue:
-        current = queue.popleft()
-        ordered.append(nodes[current])
-        for nxt in dependents[current]:
-            indegree[nxt] -= 1
-            if indegree[nxt] == 0:
-                queue.append(nxt)
-
-    if len(ordered) != len(nodes):
-        raise RuntimeError("Cycle detected while topologically sorting ONNX graph")
-
-    del graph.node[:]
-    graph.node.extend(ordered)
-
-
-def _convert_onnx_to_fp16(onnx_path: Path) -> None:
-    model_proto = onnx.load(str(onnx_path))
-    block_list = list(dict.fromkeys([*ort_float16.DEFAULT_OP_BLOCK_LIST, *_FP16_SENSITIVE_OPS]))
-    fp16_proto = ort_float16.convert_float_to_float16(
-        model_proto,
-        keep_io_types=True,
-        op_block_list=block_list,
-    )
-    _topological_sort_graph(fp16_proto.graph)
-    onnx.save(fp16_proto, str(onnx_path))
-
-
 def export_vits_onnx(
     model: VITSModel,
     output_path: str | Path,
@@ -332,34 +193,16 @@ def export_vits_onnx(
         "durations": {0: "batch", 2: "phone_length"},
     }
 
-    with torch.no_grad(), warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            category=DeprecationWarning,
-            module=r"torch\.onnx\..*",
-        )
-        warnings.filterwarnings(
-            "ignore",
-            message=r".*legacy TorchScript-based ONNX export.*",
-            category=DeprecationWarning,
-        )
-        torch.onnx.export(
-            wrapper,
-            dummy_inputs,
-            str(out_path),
-            input_names=VITS_ONNX_INPUT_NAMES,
-            output_names=VITS_ONNX_OUTPUT_NAMES,
-            opset_version=opset,
-            dynamo=False,
-            do_constant_folding=True,
-            dynamic_axes=dynamic_axes,
-        )
-
-    if fp16:
-        _convert_onnx_to_fp16(out_path)
-
-    onnx.checker.check_model(str(out_path))
-    return out_path
+    return export_torch_to_onnx(
+        wrapper,
+        dummy_inputs,
+        out_path,
+        input_names=VITS_ONNX_INPUT_NAMES,
+        output_names=VITS_ONNX_OUTPUT_NAMES,
+        dynamic_axes=dynamic_axes,
+        opset=opset,
+        fp16=fp16,
+    )
 
 
 def verify_onnx_parity(

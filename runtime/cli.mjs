@@ -124,6 +124,31 @@ function parseProvider(raw) {
   return value;
 }
 
+function parseCommonOptions(values) {
+  const modelDir = values["model-dir"]?.trim();
+  if (!modelDir) throw new Error("Missing required option: --model-dir <dir>");
+
+  const provider = parseProvider(values.provider);
+  const intraOpNumThreads =
+    values.threads !== undefined
+      ? parseIntOpt(values.threads, "threads", undefined, { min: 1 })
+      : undefined;
+  const lengthScale = parseFloatOpt(values["length-scale"], "length-scale", 1.0, {
+    min: 0,
+    exclusiveMin: true,
+  });
+  const noiseScale = parseFloatOpt(values["noise-scale"], "noise-scale", 0.667, { min: 0 });
+  const noiseScaleW = parseFloatOpt(values["noise-scale-w"], "noise-scale-w", 0.8, { min: 0 });
+  const sdpRatio = parseFloatOpt(values["sdp-ratio"], "sdp-ratio", 0.5, { min: 0 });
+
+  return {
+    modelDir,
+    provider,
+    intraOpNumThreads,
+    synthBaseOpts: { lengthScale, noiseScale, noiseScaleW, sdpRatio },
+  };
+}
+
 function resolveVoice(synth, requestedVoice) {
   const voices = synth.listVoices();
   if (requestedVoice !== undefined) {
@@ -171,33 +196,22 @@ async function handleSynth(rawArgs, io) {
     return 0;
   }
 
-  const modelDir = values["model-dir"]?.trim();
+  const { modelDir, provider, intraOpNumThreads, synthBaseOpts } = parseCommonOptions(values);
   const text = values.text;
   const outPath = values.out?.trim();
 
-  if (!modelDir) throw new Error("Missing required option: --model-dir <dir>");
   if (text === undefined || text.trim().length === 0) {
     throw new Error("Missing required non-empty option: --text <string>");
   }
   if (!outPath) throw new Error("Missing required option: --out <wav>");
 
-  const provider = parseProvider(values.provider);
-  const intraOpNumThreads =
-    values.threads !== undefined ? parseIntOpt(values.threads, "threads", undefined, { min: 1 }) : undefined;
-  const lengthScale = parseFloatOpt(values["length-scale"], "length-scale", 1.0, {
-    min: 0,
-    exclusiveMin: true,
-  });
-  const noiseScale = parseFloatOpt(values["noise-scale"], "noise-scale", 0.667, { min: 0 });
-  const noiseScaleW = parseFloatOpt(values["noise-scale-w"], "noise-scale-w", 0.8, { min: 0 });
-  const sdpRatio = parseFloatOpt(values["sdp-ratio"], "sdp-ratio", 0.5, { min: 0 });
   const stream = Boolean(values.stream);
 
   let synth = null;
   try {
     synth = await createSynthesizer({ modelDir, provider, intraOpNumThreads });
     const voice = resolveVoice(synth, values.voice);
-    const synthOpts = { voice, lengthScale, noiseScale, noiseScaleW, sdpRatio };
+    const synthOpts = { voice, ...synthBaseOpts };
 
     let pcm;
     let sampleRate;
@@ -272,32 +286,20 @@ async function handleBench(rawArgs, io) {
     return 0;
   }
 
-  const modelDir = values["model-dir"]?.trim();
-  if (!modelDir) throw new Error("Missing required option: --model-dir <dir>");
-
+  const { modelDir, provider, intraOpNumThreads, synthBaseOpts } = parseCommonOptions(values);
   const text = values.text !== undefined ? values.text : DEFAULT_BENCH_TEXT;
   if (text.trim().length === 0) {
     throw new Error("Option --text must be non-empty");
   }
 
-  const provider = parseProvider(values.provider);
-  const intraOpNumThreads =
-    values.threads !== undefined ? parseIntOpt(values.threads, "threads", undefined, { min: 1 }) : undefined;
   const runs = parseIntOpt(values.runs, "runs", 5, { min: 1 });
   const warmup = parseIntOpt(values.warmup, "warmup", 1, { min: 0 });
-  const lengthScale = parseFloatOpt(values["length-scale"], "length-scale", 1.0, {
-    min: 0,
-    exclusiveMin: true,
-  });
-  const noiseScale = parseFloatOpt(values["noise-scale"], "noise-scale", 0.667, { min: 0 });
-  const noiseScaleW = parseFloatOpt(values["noise-scale-w"], "noise-scale-w", 0.8, { min: 0 });
-  const sdpRatio = parseFloatOpt(values["sdp-ratio"], "sdp-ratio", 0.5, { min: 0 });
 
   let synth = null;
   try {
     synth = await createSynthesizer({ modelDir, provider, intraOpNumThreads });
     const voice = resolveVoice(synth, values.voice);
-    const synthOpts = { voice, lengthScale, noiseScale, noiseScaleW, sdpRatio };
+    const synthOpts = { voice, ...synthBaseOpts };
 
     let peakRssMb = rssMb();
     for (let i = 0; i < warmup; i += 1) {

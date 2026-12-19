@@ -44,29 +44,28 @@ async function releaseSession(session) {
   }
 }
 
-async function createSessionWithFallback(ort, modelPath, provider, intraOpNumThreads) {
-  const baseOptions = {};
+async function createSessionsForProvider(
+  ort,
+  { vitsPath, bertPath, provider, intraOpNumThreads },
+) {
+  const sessionOptions = { executionProviders: [provider] };
   if (Number.isInteger(intraOpNumThreads) && intraOpNumThreads > 0) {
-    baseOptions.intraOpNumThreads = intraOpNumThreads;
+    sessionOptions.intraOpNumThreads = intraOpNumThreads;
   }
 
-  if (provider === "dml") {
-    try {
-      const session = await ort.InferenceSession.create(modelPath, {
-        ...baseOptions,
-        executionProviders: ["dml", "cpu"],
-      });
-      return { session, activeProvider: "dml" };
-    } catch {
-      // DirectML EP unavailable on this host/model; fall back cleanly to CPU.
+  let vitsSession = null;
+  let bertSession = null;
+  try {
+    vitsSession = await ort.InferenceSession.create(vitsPath, sessionOptions);
+    if (bertPath) {
+      bertSession = await ort.InferenceSession.create(bertPath, sessionOptions);
     }
+    return { vitsSession, bertSession, activeProvider: provider };
+  } catch (err) {
+    await releaseSession(bertSession);
+    await releaseSession(vitsSession);
+    throw err;
   }
-
-  const session = await ort.InferenceSession.create(modelPath, {
-    ...baseOptions,
-    executionProviders: ["cpu"],
-  });
-  return { session, activeProvider: "cpu" };
 }
 
 function parseConfig(rawConfig, modelDir) {
@@ -172,42 +171,58 @@ export async function createSynthesizer({
   const voiceNames = Object.freeze([...speakers.keys()]);
   const defaultVoice = speakers.has("default") ? "default" : voiceNames[0];
 
+  const hasBertFile = existsSync(bertPath);
+  let tokenizer = null;
+  if (hasBertFile) {
+    if (!existsSync(tokenizerPath)) {
+      throw new Error(
+        `tokenizer.json is required in ${modelDir} when modernbert.onnx is present`,
+      );
+    }
+    tokenizer = await loadTokenizer(tokenizerPath);
+  }
+
   const ort = injectedOrt ?? (await import("onnxruntime-node"));
+  const targetBertPath = hasBertFile ? bertPath : null;
 
   let vitsSession = null;
   let bertSession = null;
-  let tokenizer = null;
   let activeProvider = "cpu";
 
-  try {
-    const vitsCreated = await createSessionWithFallback(
-      ort,
-      vitsPath,
-      provider,
-      intraOpNumThreads,
-    );
-    vitsSession = vitsCreated.session;
-    activeProvider = vitsCreated.activeProvider;
-
-    if (existsSync(bertPath)) {
-      if (!existsSync(tokenizerPath)) {
-        throw new Error(
-          `tokenizer.json is required in ${modelDir} when modernbert.onnx is present`,
-        );
-      }
-      tokenizer = await loadTokenizer(tokenizerPath);
-      const bertCreated = await createSessionWithFallback(
-        ort,
-        bertPath,
-        activeProvider,
+  if (provider === "dml") {
+    try {
+      const created = await createSessionsForProvider(ort, {
+        vitsPath,
+        bertPath: targetBertPath,
+        provider: "dml",
         intraOpNumThreads,
-      );
-      bertSession = bertCreated.session;
+      });
+      vitsSession = created.vitsSession;
+      bertSession = created.bertSession;
+      activeProvider = created.activeProvider;
+    } catch {
+      // DirectML EP unavailable or failed on one of the sessions;
+      // any partial DML session was already released, so fall back to CPU for both.
+      const created = await createSessionsForProvider(ort, {
+        vitsPath,
+        bertPath: targetBertPath,
+        provider: "cpu",
+        intraOpNumThreads,
+      });
+      vitsSession = created.vitsSession;
+      bertSession = created.bertSession;
+      activeProvider = created.activeProvider;
     }
-  } catch (err) {
-    await releaseSession(bertSession);
-    await releaseSession(vitsSession);
-    throw err;
+  } else {
+    const created = await createSessionsForProvider(ort, {
+      vitsPath,
+      bertPath: targetBertPath,
+      provider: "cpu",
+      intraOpNumThreads,
+    });
+    vitsSession = created.vitsSession;
+    bertSession = created.bertSession;
+    activeProvider = created.activeProvider;
   }
 
   let closed = false;

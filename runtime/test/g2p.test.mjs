@@ -274,6 +274,31 @@ test("g2p-batch.mjs processes stdin JSONL to stdout JSONL and rejects malformed 
     assert.deepEqual(parsed.phoneIds, expected.phoneIds);
     assert.deepEqual(parsed.word2ph, expected.word2ph);
     assert.deepEqual(parsed.segments, expected.segments);
+    assert.ok(Array.isArray(parsed.units), `${inputs[i].id}: expected units array`);
+    if (expected.phoneIds.length === 0) {
+      assert.deepEqual(parsed.units, []);
+    } else {
+      assert.equal(
+        parsed.units.length,
+        expected.word2ph.length - 2,
+        `${inputs[i].id}: units.length must match non-sentinel word2ph entries`,
+      );
+      assert.deepEqual(
+        parsed.units.map((u) => u.word2ph),
+        expected.word2ph.slice(1, -1),
+        `${inputs[i].id}: per-unit word2ph must match word2ph.slice(1, -1)`,
+      );
+      const rawPhoneCount = stripBlanksAndSentinels(expected.phones).length;
+      assert.equal(
+        sum(parsed.units.map((u) => u.phoneCount)),
+        rawPhoneCount,
+        `${inputs[i].id}: sum of unit phoneCount must equal raw phone count`,
+      );
+      for (const u of parsed.units) {
+        assert.ok(typeof u.text === "string" && u.text.length > 0);
+        assert.ok(["zh", "en", "punct"].includes(u.language));
+      }
+    }
   }
 
   const badRun = spawnSync(process.execPath, [BATCH_SCRIPT], {

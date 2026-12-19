@@ -177,70 +177,8 @@ class VITSConfig:
 
 def tiny_24k_config(*, num_speakers: int = 16, n_vocab: int = 512) -> VITSConfig:
     """Construct the primary desktop-target ``tiny-24k`` acoustic model configuration."""
-    return VITSConfig(
-        mel=MelConfig(
-            sample_rate=24000,
-            n_fft=1024,
-            win_length=1024,
-            hop_length=256,
-            n_mels=128,
-            f_min=40.0,
-            f_max=12000.0,
-        ),
-        text_encoder=TextEncoderConfig(
-            n_vocab=n_vocab,
-            out_channels=192,
-            hidden_channels=192,
-            filter_channels=768,
-            n_heads=4,
-            n_layers=12,
-            dropout=0.1,
-            bert_channels=256,
-            speaker_conditioning_layer=8,
-            speaker_channels=512,
-        ),
-        posterior_encoder=PosteriorEncoderConfig(
-            in_channels=513,
-            out_channels=192,
-            hidden_channels=192,
-            kernel_size=5,
-            dilation_rate=1,
-            n_layers=16,
-            speaker_channels=512,
-        ),
-        flow=FlowConfig(
-            channels=192,
-            hidden_channels=192,
-            filter_channels=768,
-            n_heads=4,
-            n_layers=6,
-            n_flows=4,
-            speaker_channels=512,
-        ),
-        duration_predictor=StochasticDurationPredictorConfig(
-            in_channels=192,
-            hidden_channels=128,
-            filter_channels=512,
-            n_heads=2,
-            n_layers=2,
-            dropout=0.1,
-            speaker_channels=512,
-            n_flows=2,
-            n_post_flows=2,
-        ),
-        generator=GeneratorConfig(
-            out_channels=1,
-            latent_dim=192,
-            channels=64,
-            c_mults=[1, 2, 4, 8],
-            strides=[2, 4, 4, 8],
-            activation="snake",
-            speaker_channels=512,
-        ),
-        speaker_encoder=SpeakerEncoderConfig(
-            num_speakers=num_speakers,
-            input_channels=513,
-            output_channels=512,
-        ),
-        segment_size=32,
-    )
+    cfg = VITSConfig()
+    cfg.text_encoder.n_vocab = n_vocab
+    cfg.speaker_encoder.num_speakers = num_speakers
+    cfg.resolve_dimensions()
+    return cfg

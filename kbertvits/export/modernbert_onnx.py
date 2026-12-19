@@ -12,14 +12,12 @@ from __future__ import annotations
 import copy
 import shutil
 import tempfile
-import warnings
 from pathlib import Path
 
-import onnx
 import torch
 from torch import Tensor, nn
 
-from .vits_onnx import _convert_onnx_to_fp16, _replace_export_ops
+from ._onnx_utils import export_torch_to_onnx, replace_export_ops
 
 MODERNBERT_ONNX_INPUT_NAMES: tuple[str, ...] = ("input_ids", "attention_mask")
 MODERNBERT_ONNX_OUTPUT_NAMES: tuple[str, ...] = ("last_hidden_state",)
@@ -129,7 +127,7 @@ def export_modernbert_onnx(
             f"got {type(model_or_path).__name__}"
         )
 
-    _replace_export_ops(encoder)
+    replace_export_ops(encoder)
     wrapper = _ModernBertExportWrapper(encoder).to(device="cpu").eval()
 
     vocab_size = getattr(getattr(encoder, "config", None), "vocab_size", None)
@@ -143,31 +141,13 @@ def export_modernbert_onnx(
         "last_hidden_state": {0: "batch", 1: "seq_len"},
     }
 
-    with torch.no_grad(), warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            category=DeprecationWarning,
-            module=r"torch\.onnx\..*",
-        )
-        warnings.filterwarnings(
-            "ignore",
-            message=r".*legacy TorchScript-based ONNX export.*",
-            category=DeprecationWarning,
-        )
-        torch.onnx.export(
-            wrapper,
-            (input_ids, attention_mask),
-            str(onnx_path),
-            input_names=MODERNBERT_ONNX_INPUT_NAMES,
-            output_names=MODERNBERT_ONNX_OUTPUT_NAMES,
-            opset_version=opset,
-            dynamo=False,
-            do_constant_folding=True,
-            dynamic_axes=dynamic_axes,
-        )
-
-    if fp16:
-        _convert_onnx_to_fp16(onnx_path)
-
-    onnx.checker.check_model(str(onnx_path))
-    return onnx_path
+    return export_torch_to_onnx(
+        wrapper,
+        (input_ids, attention_mask),
+        onnx_path,
+        input_names=MODERNBERT_ONNX_INPUT_NAMES,
+        output_names=MODERNBERT_ONNX_OUTPUT_NAMES,
+        dynamic_axes=dynamic_axes,
+        opset=opset,
+        fp16=fp16,
+    )

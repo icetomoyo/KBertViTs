@@ -14,6 +14,7 @@ import { join } from "node:path";
 import {
   alignBertFeatures,
   createSynthesizer,
+  createTokenizerFromJson,
   encodeWavPcm16,
   loadTokenizer,
   textToPhones,
@@ -440,9 +441,10 @@ test("Seam 5: createSynthesizer loads ONNX fixture dir, runs BERT+VITS synthesis
     "BERT-enabled model must inject non-zero aligned BERT features compared to zero fallback",
   );
 
-  // 4. DML provider resolves (uses dml when available, or gracefully falls back to cpu)
-  synthDml = await createSynthesizer({ modelDir: acousticOnlyDir, provider: "dml" });
+  // 4. DML provider resolves (uses dml when available, or gracefully falls back to cpu) with BERT + VITS
+  synthDml = await createSynthesizer({ modelDir: fullDir, provider: "dml" });
   assert.ok(synthDml.provider === "dml" || synthDml.provider === "cpu");
+  assert.equal(synthDml.hasBert, true);
   const dmlRes = await synthDml.synthesize("你好");
   assert.ok(dmlRes.pcm.length > 0);
 
@@ -451,4 +453,303 @@ test("Seam 5: createSynthesizer loads ONNX fixture dir, runs BERT+VITS synthesis
   await synthDml.close();
   await assert.rejects(() => synthDml.synthesize("你好"), /closed/i);
   synthDml = null;
+});
+
+test("Split pre-tokenizer supports invert, all 5 behaviors, ModernBERT (?i:...) + ByteLevel, and rejects invalid regex", () => {
+  function makeSplitWordTokenizer(preTokenizer, vocabWords) {
+    const vocab = { "[UNK]": 0 };
+    for (const w of vocabWords) {
+      if (vocab[w] === undefined) {
+        vocab[w] = Object.keys(vocab).length;
+      }
+    }
+    return {
+      vocab,
+      tok: createTokenizerFromJson({
+        version: "1.0",
+        added_tokens: [{ id: 0, content: "[UNK]", special: true }],
+        normalizer: null,
+        pre_tokenizer: preTokenizer,
+        post_processor: { type: "TemplateProcessing", single: [{ Sequence: { id: "A", type_id: 0 } }] },
+        model: { type: "WordPiece", unk_token: "[UNK]", vocab },
+      }),
+    };
+  }
+
+  function decodeSplitPieces(preTokenizer, text, expectedPieces) {
+    const { vocab, tok } = makeSplitWordTokenizer(preTokenizer, expectedPieces);
+    const enc = tok.encodeWithOffsets(text);
+    const actualPieces = enc.offsets.map(([s, e]) => text.slice(s, e));
+    assert.deepEqual(actualPieces, expectedPieces);
+    // Every piece must match its exact vocab entry (no [UNK]=0)
+    assert.deepEqual(
+      Array.from(enc.inputIds, Number),
+      expectedPieces.map((w) => vocab[w]),
+    );
+  }
+
+  // 1. Canonical HuggingFace Split semantics with invert: false on "the-final--countdown"
+  const sample = "the-final--countdown";
+  decodeSplitPieces(
+    { type: "Split", pattern: { String: "-" }, behavior: "Removed", invert: false },
+    sample,
+    ["the", "final", "countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { String: "-" }, behavior: "Isolated", invert: false },
+    sample,
+    ["the", "-", "final", "-", "-", "countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { String: "-" }, behavior: "MergedWithPrevious", invert: false },
+    sample,
+    ["the-", "final-", "-", "countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { String: "-" }, behavior: "MergedWithNext", invert: false },
+    sample,
+    ["the", "-final", "-", "-countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { String: "-" }, behavior: "Contiguous", invert: false },
+    sample,
+    ["the", "-", "final", "--", "countdown"],
+  );
+
+  // 2. Inverted Split (invert: true) with regex matching words: non-matches act as delimiters
+  decodeSplitPieces(
+    { type: "Split", pattern: { Regex: "[a-z]+" }, behavior: "Removed", invert: true },
+    sample,
+    ["the", "final", "countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { Regex: "[a-z]+" }, behavior: "Isolated", invert: true },
+    sample,
+    ["the", "-", "final", "--", "countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { Regex: "[a-z]+" }, behavior: "MergedWithPrevious", invert: true },
+    sample,
+    ["the-", "final--", "countdown"],
+  );
+  decodeSplitPieces(
+    { type: "Split", pattern: { Regex: "[a-z]+" }, behavior: "MergedWithNext", invert: true },
+    sample,
+    ["the", "-final", "--countdown"],
+  );
+  // Consecutive inverted delimiters (e.g. non-matching chunks adjacent after regex splits)
+  decodeSplitPieces(
+    { type: "Split", pattern: { Regex: "\\p{L}+" }, behavior: "Contiguous", invert: true },
+    "foo12bar",
+    ["foo", "12", "bar"],
+  );
+
+  // 3. ModernBERT-style Sequence(Split with (?i:...) + \p{L} + \p{N}, ByteLevel use_regex: false)
+  const modernBertVocab = {
+    "[UNK]": 0,
+    "[CLS]": 1,
+    "[SEP]": 2,
+    I: 3,
+    t: 4,
+    It: 5,
+    "'": 6,
+    S: 7,
+    "'S": 8,
+    "Ġ": 9,
+    "1": 10,
+    "2": 11,
+    "3": 12,
+    "4": 13,
+    "5": 14,
+    "12": 15,
+    "123": 16,
+    "45": 17,
+    "ä": 18,
+    "½": 19,
+    "ł": 20,
+    "ä½": 21,
+    "ä½ł": 22,
+    "Ġä½ł": 23,
+  };
+  const modernBertTok = createTokenizerFromJson({
+    version: "1.0",
+    added_tokens: [
+      { id: 0, content: "[UNK]", special: true },
+      { id: 1, content: "[CLS]", special: true },
+      { id: 2, content: "[SEP]", special: true },
+    ],
+    normalizer: null,
+    pre_tokenizer: {
+      type: "Sequence",
+      pretokenizers: [
+        {
+          type: "Split",
+          pattern: {
+            Regex:
+              "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+          },
+          behavior: "Isolated",
+          invert: false,
+        },
+        {
+          type: "ByteLevel",
+          add_prefix_space: false,
+          trim_offsets: true,
+          use_regex: false,
+        },
+      ],
+    },
+    post_processor: {
+      type: "TemplateProcessing",
+      single: [
+        { SpecialToken: { id: "[CLS]", type_id: 0 } },
+        { Sequence: { id: "A", type_id: 0 } },
+        { SpecialToken: { id: "[SEP]", type_id: 0 } },
+      ],
+      special_tokens: {
+        "[CLS]": { id: "[CLS]", ids: [1], tokens: ["[CLS]"] },
+        "[SEP]": { id: "[SEP]", ids: [2], tokens: ["[SEP]"] },
+      },
+    },
+    model: {
+      type: "BPE",
+      unk_token: "[UNK]",
+      vocab: modernBertVocab,
+      merges: [
+        ["I", "t"],
+        ["'", "S"],
+        ["1", "2"],
+        ["12", "3"],
+        ["4", "5"],
+        ["ä", "½"],
+        ["ä½", "ł"],
+        ["Ġ", "ä½ł"],
+      ],
+    },
+  });
+
+  // "It'S 12345 你" -> [CLS], "It", "'S", " ", "123", "45", " 你", [SEP]
+  const text = "It'S 12345 你";
+  const enc = modernBertTok.encodeWithOffsets(text);
+  assert.deepEqual(Array.from(enc.inputIds, Number), [1, 5, 8, 9, 16, 17, 23, 2]);
+  assert.deepEqual(enc.offsets, [
+    [0, 0], // [CLS]
+    [0, 2], // "It"
+    [2, 4], // "'S" (matched via translated (?i:'s|...))
+    [4, 5], // " "
+    [5, 8], // "123"
+    [8, 10], // "45"
+    [11, 12], // " 你" with trim_offsets=true -> [11, 12]
+    [0, 0], // [SEP]
+  ]);
+
+  // 4. Invalid regex patterns in Split must throw descriptive errors (never silently swallowed)
+  for (const badPattern of ["[unclosed", "(?invalid:foo)", "(?i:unclosed"]) {
+    assert.throws(
+      () =>
+        createTokenizerFromJson({
+          version: "1.0",
+          normalizer: null,
+          pre_tokenizer: {
+            type: "Split",
+            pattern: { Regex: badPattern },
+            behavior: "Isolated",
+            invert: false,
+          },
+          model: { type: "WordPiece", unk_token: "[UNK]", vocab: { "[UNK]": 0 } },
+        }),
+      /Failed to compile Split pre-tokenizer regex pattern/i,
+    );
+  }
+});
+
+test("createSynthesizer provider='dml' attempts DML-only first, releases partial session on failure, and falls back to CPU for both BERT+VITS", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "kbertvits-dml-fb-"));
+  const synths = [];
+  t.after(async () => {
+    for (const s of synths) {
+      await s?.close();
+    }
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const fullDir = join(dir, "full");
+  await writeMiniModelDir(fullDir, { includeBert: true, hopLength: 16, bertChannels: 8, speakerChannels: 16 });
+  const realOrt = await import("onnxruntime-node");
+
+  // Scenario A: DML fails immediately on first session (vits) -> both fall back to CPU
+  const attemptsA = [];
+  const ortFailAllDml = {
+    Tensor: realOrt.Tensor,
+    InferenceSession: {
+      async create(modelPath, options) {
+        attemptsA.push({ modelPath, providers: [...options.executionProviders] });
+        if (options.executionProviders.includes("dml")) {
+          throw new Error("Simulated DML EP unavailable");
+        }
+        return realOrt.InferenceSession.create(modelPath, options);
+      },
+    },
+  };
+
+  const synthA = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "dml",
+    ort: ortFailAllDml,
+  });
+  synths.push(synthA);
+
+  assert.equal(synthA.provider, "cpu");
+  assert.equal(synthA.hasBert, true);
+  assert.deepEqual(attemptsA[0].providers, ["dml"], "must attempt DML-only without silent cpu fallback");
+  assert.deepEqual(attemptsA[1].providers, ["cpu"]);
+  assert.deepEqual(attemptsA[2].providers, ["cpu"]);
+  const resA = await synthA.synthesize("你好", { noiseScale: 0, noiseScaleW: 0, sdpRatio: 0 });
+  assert.ok(resA.pcm.length > 0);
+
+  // Scenario B: DML succeeds on vits, fails on modernbert -> vits DML session is released, then BOTH fall back to CPU
+  const attemptsB = [];
+  let partialDmlReleased = false;
+  const ortFailSecondDml = {
+    Tensor: realOrt.Tensor,
+    InferenceSession: {
+      async create(modelPath, options) {
+        attemptsB.push({ modelPath, providers: [...options.executionProviders] });
+        if (options.executionProviders.includes("dml")) {
+          if (modelPath.endsWith("modernbert.onnx")) {
+            throw new Error("Simulated DML failure on ModernBERT");
+          }
+          // Return a real CPU session wrapped to observe release() on partial DML rollback
+          const realSession = await realOrt.InferenceSession.create(modelPath, {
+            executionProviders: ["cpu"],
+          });
+          return {
+            run: (...args) => realSession.run(...args),
+            async release() {
+              partialDmlReleased = true;
+              await realSession.release();
+            },
+          };
+        }
+        return realOrt.InferenceSession.create(modelPath, options);
+      },
+    },
+  };
+
+  const synthB = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "dml",
+    ort: ortFailSecondDml,
+  });
+  synths.push(synthB);
+
+  assert.equal(partialDmlReleased, true, "already-created VITS DML session must be released before CPU fallback");
+  assert.equal(synthB.provider, "cpu");
+  assert.equal(synthB.hasBert, true);
+  assert.deepEqual(
+    attemptsB.map((a) => a.providers),
+    [["dml"], ["dml"], ["cpu"], ["cpu"]],
+  );
+  const resB = await synthB.synthesize("你好", { noiseScale: 0, noiseScaleW: 0, sdpRatio: 0 });
+  assert.deepEqual(resB.pcm, resA.pcm);
 });

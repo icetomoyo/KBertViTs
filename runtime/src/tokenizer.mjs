@@ -101,14 +101,315 @@ function sliceTracked(tracked, start, end) {
   };
 }
 
-function applySingleNormalizer(tracked, norm) {
+function findMatchingParen(pattern, openIdx) {
+  let depth = 0;
+  let inCharClass = false;
+  for (let i = openIdx; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === "]") inCharClass = false;
+      continue;
+    }
+    if (ch === "[") {
+      inCharClass = true;
+      if (pattern[i + 1] === "^") i += 1;
+      if (pattern[i + 1] === "]") i += 1;
+      continue;
+    }
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function consumeRegexEscape(pattern, idx) {
+  if (idx + 1 >= pattern.length) return pattern.length;
+  const next = pattern[idx + 1];
+  if ((next === "p" || next === "P" || next === "u") && pattern[idx + 2] === "{") {
+    const close = pattern.indexOf("}", idx + 3);
+    if (close !== -1) return close + 1;
+  }
+  if (next === "x") return Math.min(pattern.length, idx + 4);
+  if (next === "u") return Math.min(pattern.length, idx + 6);
+  return idx + 2;
+}
+
+function makeAsciiCaseInsensitive(body) {
+  let out = "";
+  let inCharClass = false;
+  let i = 0;
+
+  while (i < body.length) {
+    const ch = body[i];
+    if (ch === "\\") {
+      const nextIdx = consumeRegexEscape(body, i);
+      out += body.slice(i, nextIdx);
+      i = nextIdx;
+      continue;
+    }
+
+    if (!inCharClass) {
+      if (ch === "[") {
+        inCharClass = true;
+        out += "[";
+        i += 1;
+        if (i < body.length && body[i] === "^") {
+          out += "^";
+          i += 1;
+        }
+        if (i < body.length && body[i] === "]") {
+          out += "]";
+          i += 1;
+        }
+        continue;
+      }
+      if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")) {
+        out += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;
+        i += 1;
+        continue;
+      }
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    // Inside character class [...]
+    if (ch === "]") {
+      inCharClass = false;
+      out += "]";
+      i += 1;
+      continue;
+    }
+    if (i + 2 < body.length && body[i + 1] === "-" && body[i + 2] !== "]") {
+      const endCh = body[i + 2];
+      if (ch >= "a" && ch <= "z" && endCh >= "a" && endCh <= "z") {
+        out += `${ch}-${endCh}${ch.toUpperCase()}-${endCh.toUpperCase()}`;
+        i += 3;
+        continue;
+      }
+      if (ch >= "A" && ch <= "Z" && endCh >= "A" && endCh <= "Z") {
+        out += `${ch}-${endCh}${ch.toLowerCase()}-${endCh.toLowerCase()}`;
+        i += 3;
+        continue;
+      }
+    }
+    if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")) {
+      out += `${ch.toLowerCase()}${ch.toUpperCase()}`;
+      i += 1;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+function translateInlineModifiers(pattern) {
+  let out = "";
+  let inCharClass = false;
+  let i = 0;
+
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      const nextIdx = consumeRegexEscape(pattern, i);
+      out += pattern.slice(i, nextIdx);
+      i = nextIdx;
+      continue;
+    }
+
+    if (inCharClass) {
+      if (ch === "]") inCharClass = false;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === "[") {
+      inCharClass = true;
+      out += "[";
+      i += 1;
+      if (i < pattern.length && pattern[i] === "^") {
+        out += "^";
+        i += 1;
+      }
+      if (i < pattern.length && pattern[i] === "]") {
+        out += "]";
+        i += 1;
+      }
+      continue;
+    }
+
+    if (pattern.startsWith("(?i:", i)) {
+      const closeIdx = findMatchingParen(pattern, i);
+      if (closeIdx === -1) {
+        // Leave unmatched group intact so RegExp compilation throws a clear error.
+        out += pattern.slice(i);
+        break;
+      }
+      const inner = translateInlineModifiers(pattern.slice(i + 4, closeIdx));
+      out += `(?:${makeAsciiCaseInsensitive(inner)})`;
+      i = closeIdx + 1;
+      continue;
+    }
+
+    if (pattern.startsWith("(?-i:", i)) {
+      out += "(?:";
+      i += 5;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+function compileTokenizerRegex(rawPattern, contextLabel) {
+  let pattern = rawPattern;
+  let flags = "gu";
+
+  const leadingFlags = /^\(\?([ims]+)\)/.exec(pattern);
+  if (leadingFlags) {
+    for (const flag of leadingFlags[1]) {
+      if (!flags.includes(flag)) flags += flag;
+    }
+    pattern = pattern.slice(leadingFlags[0].length);
+  }
+
+  const translated = translateInlineModifiers(pattern);
+  try {
+    return new RegExp(translated, flags);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Failed to compile ${contextLabel} regex pattern ${JSON.stringify(rawPattern)}: ${detail}`,
+      { cause: err },
+    );
+  }
+}
+
+function getCompiledPatternRegex(pat, contextLabel, cache) {
+  if (!pat || typeof pat !== "object") return null;
+  if (cache?.has(pat)) return cache.get(pat);
+
+  let re = null;
+  if (typeof pat.String === "string" && pat.String.length > 0) {
+    const escaped = pat.String.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    re = new RegExp(escaped, "g");
+  } else if (typeof pat.Regex === "string") {
+    re = compileTokenizerRegex(pat.Regex, contextLabel);
+  }
+
+  if (re && cache) cache.set(pat, re);
+  return re;
+}
+
+function splitTrackedPiece(piece, re, behavior, invert) {
+  const spans = [];
+  let last = 0;
+
+  for (const match of piece.text.matchAll(re)) {
+    const mStart = match.index;
+    const mEnd = mStart + match[0].length;
+    if (mStart > last) {
+      spans.push({ start: last, end: mStart, isDelim: invert });
+    }
+    if (mEnd > mStart) {
+      spans.push({ start: mStart, end: mEnd, isDelim: !invert });
+    }
+    last = mEnd;
+  }
+  if (last < piece.text.length) {
+    spans.push({ start: last, end: piece.text.length, isDelim: invert });
+  }
+
+  let ranges;
+  if (behavior === "Removed") {
+    ranges = spans.filter((s) => !s.isDelim);
+  } else if (behavior === "Isolated") {
+    ranges = spans;
+  } else if (behavior === "MergedWithPrevious") {
+    ranges = [];
+    let prevWasDelim = false;
+    for (const span of spans) {
+      if (span.isDelim && !prevWasDelim && ranges.length > 0) {
+        ranges[ranges.length - 1].end = span.end;
+      } else {
+        ranges.push({ start: span.start, end: span.end });
+      }
+      prevWasDelim = span.isDelim;
+    }
+  } else if (behavior === "MergedWithNext") {
+    ranges = [];
+    let i = 0;
+    while (i < spans.length) {
+      const cur = spans[i];
+      if (cur.isDelim && i + 1 < spans.length && !spans[i + 1].isDelim) {
+        ranges.push({ start: cur.start, end: spans[i + 1].end });
+        i += 2;
+      } else {
+        ranges.push({ start: cur.start, end: cur.end });
+        i += 1;
+      }
+    }
+  } else if (behavior === "Contiguous") {
+    ranges = [];
+    let prevWasDelim = false;
+    for (const span of spans) {
+      if (span.isDelim && prevWasDelim && ranges.length > 0) {
+        ranges[ranges.length - 1].end = span.end;
+      } else {
+        ranges.push({ start: span.start, end: span.end });
+      }
+      prevWasDelim = span.isDelim;
+    }
+  } else {
+    throw new Error(`Unsupported Split pre-tokenizer behavior: '${behavior}'`);
+  }
+
+  return ranges.map((r) => sliceTracked(piece, r.start, r.end));
+}
+
+function precompileTokenizerPatterns(node, kind, cache) {
+  if (!node || typeof node !== "object") return;
+  if (kind === "normalizer") {
+    if (node.type === "Sequence") {
+      for (const sub of node.normalizers ?? []) {
+        precompileTokenizerPatterns(sub, "normalizer", cache);
+      }
+    } else if (node.type === "Replace") {
+      getCompiledPatternRegex(node.pattern, "Replace normalizer", cache);
+    }
+  } else if (kind === "pre_tokenizer") {
+    if (node.type === "Sequence") {
+      for (const sub of node.pretokenizers ?? []) {
+        precompileTokenizerPatterns(sub, "pre_tokenizer", cache);
+      }
+    } else if (node.type === "Split") {
+      getCompiledPatternRegex(node.pattern, "Split pre-tokenizer", cache);
+    }
+  }
+}
+
+function applySingleNormalizer(tracked, norm, regexCache) {
   if (!norm || typeof norm !== "object") return tracked;
   const type = norm.type;
 
   if (type === "Sequence") {
     let cur = tracked;
     for (const sub of norm.normalizers ?? []) {
-      cur = applySingleNormalizer(cur, sub);
+      cur = applySingleNormalizer(cur, sub, regexCache);
     }
     return cur;
   }
@@ -261,18 +562,7 @@ function applySingleNormalizer(tracked, norm) {
 
   if (type === "Replace") {
     const replacement = String(norm.content ?? "");
-    const pat = norm.pattern;
-    let re = null;
-    if (pat && typeof pat.String === "string" && pat.String.length > 0) {
-      const escaped = pat.String.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      re = new RegExp(escaped, "g");
-    } else if (pat && typeof pat.Regex === "string") {
-      try {
-        re = new RegExp(pat.Regex, "gu");
-      } catch {
-        return tracked;
-      }
-    }
+    const re = getCompiledPatternRegex(norm.pattern, "Replace normalizer", regexCache);
     if (!re) return tracked;
 
     let out = "";
@@ -474,49 +764,13 @@ function applyPreTokenizerList(pieces, preTok, context) {
   }
 
   if (type === "Split") {
-    const pat = preTok.pattern;
-    let re = null;
-    if (pat && typeof pat.String === "string" && pat.String.length > 0) {
-      re = new RegExp(pat.String.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
-    } else if (pat && typeof pat.Regex === "string") {
-      try {
-        re = new RegExp(pat.Regex, "gu");
-      } catch {
-        return pieces;
-      }
-    }
+    const re = getCompiledPatternRegex(preTok.pattern, "Split pre-tokenizer", context.regexCache);
     if (!re) return pieces;
     const behavior = preTok.behavior ?? "Removed";
+    const invert = preTok.invert === true;
     const out = [];
     for (const p of pieces) {
-      let last = 0;
-      for (const match of p.text.matchAll(re)) {
-        const mStart = match.index;
-        const mEnd = mStart + match[0].length;
-        if (mStart > last) {
-          out.push(sliceTracked(p, last, mStart));
-        }
-        if (behavior === "Isolated" && mEnd > mStart) {
-          out.push(sliceTracked(p, mStart, mEnd));
-        } else if (behavior === "MergedWithPrevious" && mEnd > mStart) {
-          if (out.length > 0) {
-            const prev = out.pop();
-            const mergedStarts = new Int32Array(prev.starts.length + (mEnd - mStart));
-            const mergedEnds = new Int32Array(prev.ends.length + (mEnd - mStart));
-            mergedStarts.set(prev.starts, 0);
-            mergedEnds.set(prev.ends, 0);
-            mergedStarts.set(p.starts.subarray(mStart, mEnd), prev.starts.length);
-            mergedEnds.set(p.ends.subarray(mStart, mEnd), prev.ends.length);
-            out.push({ text: prev.text + match[0], starts: mergedStarts, ends: mergedEnds });
-          } else {
-            out.push(sliceTracked(p, mStart, mEnd));
-          }
-        }
-        last = mEnd;
-      }
-      if (last < p.text.length) {
-        out.push(sliceTracked(p, last, p.text.length));
-      }
+      out.push(...splitTrackedPiece(p, re, behavior, invert));
     }
     return out;
   }
@@ -850,13 +1104,17 @@ export function createTokenizerFromJson(data) {
       ? [sepId]
       : [];
 
+  const regexCache = new WeakMap();
+  precompileTokenizerPatterns(data.normalizer, "normalizer", regexCache);
+  precompileTokenizerPatterns(data.pre_tokenizer, "pre_tokenizer", regexCache);
+
   function encodeChunk(chunkText, baseOffset) {
     if (!chunkText) return [];
     const tracked = makeTrackedString(chunkText, baseOffset);
-    const normalized = applySingleNormalizer(tracked, data.normalizer);
+    const normalized = applySingleNormalizer(tracked, data.normalizer, regexCache);
     if (!normalized.text) return [];
 
-    const preContext = { byteLevel: false, trimOffsets: true };
+    const preContext = { byteLevel: false, trimOffsets: true, regexCache };
     const pieces = applyPreTokenizerList([normalized], data.pre_tokenizer, preContext);
 
     const out = [];
