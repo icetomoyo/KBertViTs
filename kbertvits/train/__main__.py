@@ -92,6 +92,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--eval-interval", type=int, default=0, help="Validation/eval WAV step interval (0=off)."
     )
     p_tr.add_argument("--eval-samples", type=int, default=1, help="Number of eval WAVs per eval.")
+    p_tr.add_argument(
+        "--eval-prompt",
+        action="append",
+        default=None,
+        help="Optional fixed eval prompt text to synthesize via JS G2P (repeatable).",
+    )
+    p_tr.add_argument("--runtime-dir", default=None, help="Optional path to runtime/ directory.")
     p_tr.add_argument("--save-interval", type=int, default=50, help="Checkpoint save interval.")
     p_tr.add_argument("--resume-from", default=None, help="Checkpoint path to resume from.")
     p_tr.add_argument("--finetune-from", default=None, help="Base checkpoint path to finetune.")
@@ -178,33 +185,48 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "train":
-        summary = train_model(
-            args.cache_dir,
-            args.output_dir,
-            max_steps=args.max_steps,
-            batch_size=args.batch_size,
-            learning_rate=args.learning_rate,
-            weight_decay=args.weight_decay,
-            warmup_steps=args.warmup_steps,
-            min_lr_ratio=args.min_lr_ratio,
-            max_grad_norm=args.max_grad_norm,
-            mel_loss_factor=args.mel_loss_factor,
-            kl_loss_factor=args.kl_loss_factor,
-            duration_loss_factor=args.duration_loss_factor,
-            feature_loss_factor=args.feature_loss_factor,
-            adversarial_loss_factor=args.adversarial_loss_factor,
-            ema_decay=args.ema_decay,
-            vocoder_lr_scale=args.vocoder_lr_scale,
-            val_ratio=args.val_ratio,
-            eval_interval=args.eval_interval,
-            eval_samples=args.eval_samples,
-            save_interval=args.save_interval,
-            resume_from=args.resume_from,
-            finetune_from=args.finetune_from,
-            device=args.device,
-            amp=not args.no_amp,
-            seed=args.seed,
-        )
+        try:
+            summary = train_model(
+                args.cache_dir,
+                args.output_dir,
+                max_steps=args.max_steps,
+                batch_size=args.batch_size,
+                learning_rate=args.learning_rate,
+                weight_decay=args.weight_decay,
+                warmup_steps=args.warmup_steps,
+                min_lr_ratio=args.min_lr_ratio,
+                max_grad_norm=args.max_grad_norm,
+                mel_loss_factor=args.mel_loss_factor,
+                kl_loss_factor=args.kl_loss_factor,
+                duration_loss_factor=args.duration_loss_factor,
+                feature_loss_factor=args.feature_loss_factor,
+                adversarial_loss_factor=args.adversarial_loss_factor,
+                ema_decay=args.ema_decay,
+                vocoder_lr_scale=args.vocoder_lr_scale,
+                val_ratio=args.val_ratio,
+                eval_interval=args.eval_interval,
+                eval_samples=args.eval_samples,
+                eval_prompts=args.eval_prompt,
+                runtime_dir=args.runtime_dir,
+                save_interval=args.save_interval,
+                resume_from=args.resume_from,
+                finetune_from=args.finetune_from,
+                device=args.device,
+                amp=not args.no_amp,
+                seed=args.seed,
+            )
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {"ok": False, "error": str(exc), "violations": exc.violations},
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
         report = dataclasses.asdict(summary)
         if args.json:
             print(json.dumps(report, indent=2, ensure_ascii=False))

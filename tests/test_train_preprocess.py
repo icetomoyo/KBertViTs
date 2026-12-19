@@ -26,6 +26,7 @@ from kbertvits.model import tiny_24k_config
 from kbertvits.train import (
     ALLOWED_LICENSES,
     ALLOWED_PROVENANCE,
+    ALLOWED_TEACHER_LICENSES,
     ComplianceError,
     ManifestRecord,
     PreprocessSummary,
@@ -341,12 +342,93 @@ def test_validate_manifest_rejects_non_compliant_synthetic_open(tmp_path: Path) 
     with pytest.raises(ComplianceError) as exc_info:
         validate_manifest(manifest)
 
-    joined = "\n".join(exc_info.value.violations).lower()
-    assert "line 1" in joined
-    assert "line 2" in joined
-    assert "line 3" in joined
-    assert "anti_distill_free" in joined
-    assert "teacher_model_id" in joined
+    joined = "\n".join(exc_info.value.violations)
+    joined_lower = joined.lower()
+    assert "line 1" in joined_lower
+    assert "line 2" in joined_lower
+    assert "line 3" in joined_lower
+    assert "anti_distill_free" in joined_lower
+    assert "teacher_model_id" in joined_lower
+    assert "{raw_anti_distill" not in joined
+    assert "got False" in joined
+    assert "got 'true'" in joined
+
+
+def test_validate_manifest_enforces_teacher_license_allowlist_for_synthetic_open(
+    tmp_path: Path,
+) -> None:
+    assert ALLOWED_TEACHER_LICENSES == frozenset({"Apache-2.0", "MIT"})
+
+    ok_manifest = _write_jsonl(
+        tmp_path / "ok_synth.jsonl",
+        [
+            {
+                "id": "ok_apache",
+                "audio_path": "a.wav",
+                "text": "你好世界。",
+                "language": "zh",
+                "speaker_id": "spk1",
+                "source_id": "open_synth",
+                "license": "Apache-2.0",
+                "provenance": "synthetic_open",
+                "teacher_model_id": "org/open-teacher-apache",
+                "anti_distill_free": True,
+            },
+            {
+                "id": "ok_mit",
+                "audio_path": "b.wav",
+                "text": "Hello world.",
+                "language": "en",
+                "speaker_id": "spk1",
+                "source_id": "open_synth",
+                "license": "MIT",
+                "provenance": "synthetic_open",
+                "teacher_model_id": "org/open-teacher-mit",
+                "anti_distill_free": True,
+            },
+        ],
+    )
+    summary = validate_manifest(ok_manifest)
+    assert summary.total_records == 2
+
+    bad_manifest = _write_jsonl(
+        tmp_path / "bad_synth_license.jsonl",
+        [
+            {
+                "id": "bad_ccby",
+                "audio_path": "c.wav",
+                "text": "你好",
+                "language": "zh",
+                "speaker_id": "spk1",
+                "source_id": "open_synth",
+                "license": "CC-BY-4.0",
+                "provenance": "synthetic_open",
+                "teacher_model_id": "org/teacher-ccby",
+                "anti_distill_free": True,
+            },
+            {
+                "id": "bad_commercial",
+                "audio_path": "d.wav",
+                "text": "你好",
+                "language": "zh",
+                "speaker_id": "spk1",
+                "source_id": "open_synth",
+                "license": "Commercial-Licensed",
+                "provenance": "synthetic_open",
+                "teacher_model_id": "org/teacher-comm",
+                "anti_distill_free": True,
+            },
+        ],
+    )
+    with pytest.raises(ComplianceError) as exc_info:
+        validate_manifest(bad_manifest)
+
+    joined = "\n".join(exc_info.value.violations)
+    assert "Line 1" in joined
+    assert "Line 2" in joined
+    assert "DATA_POLICY.md §2.3.1" in joined
+    assert "CC-BY-4.0" in joined
+    assert "Commercial-Licensed" in joined
 
 
 def test_validate_manifest_rejects_blocked_commercial_and_game_rip_sources(
@@ -585,6 +667,21 @@ def test_preprocess_dataset_end_to_end_with_real_g2p_and_bert_stub(tmp_path: Pat
     assert len(index_lines) == 2
     by_id = {row["id"]: row for row in index_lines}
     assert set(by_id) == {"utt_mix", "utt_en"}
+    for row in index_lines:
+        for field_name in (
+            "audio_path",
+            "source_id",
+            "license",
+            "provenance",
+            "teacher_model_id",
+            "anti_distill_free",
+            "language",
+            "text",
+        ):
+            assert field_name in row
+    # index.jsonl must itself pass DATA_POLICY.md validation (without re-requiring source audio).
+    index_validation = validate_manifest(cache_dir / "index.jsonl", check_audio_exists=False)
+    assert index_validation.total_records == 2
 
     # Inspect utt_mix cached .pt item
     mix_item = torch.load(cache_dir / "items" / "utt_mix.pt", weights_only=True)

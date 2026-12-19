@@ -29,6 +29,8 @@ ALLOWED_LICENSES: frozenset[str] = frozenset(
     }
 )
 
+ALLOWED_TEACHER_LICENSES: frozenset[str] = frozenset({"Apache-2.0", "MIT"})
+
 ALLOWED_PROVENANCE: frozenset[str] = frozenset(
     {
         "real_public",
@@ -271,6 +273,13 @@ def validate_manifest(
             anti_distill_free = raw_anti_distill if isinstance(raw_anti_distill, bool) else None
 
             if provenance == "synthetic_open":
+                if license_val is not None and license_val not in ALLOWED_TEACHER_LICENSES:
+                    violations.append(
+                        f"Line {line_no}: provenance 'synthetic_open' requires teacher license in "
+                        f"{sorted(ALLOWED_TEACHER_LICENSES)} per DATA_POLICY.md §2.3.1 "
+                        f"(got {license_val!r})"
+                    )
+                    line_has_error = True
                 if teacher_model_id is None:
                     violations.append(
                         f"Line {line_no}: provenance 'synthetic_open' requires non-empty "
@@ -280,7 +289,7 @@ def validate_manifest(
                 if raw_anti_distill is not True:
                     violations.append(
                         f"Line {line_no}: provenance 'synthetic_open' requires "
-                        "'anti_distill_free' to be boolean true (got {raw_anti_distill!r})"
+                        f"'anti_distill_free' to be boolean true (got {raw_anti_distill!r})"
                     )
                     line_has_error = True
 

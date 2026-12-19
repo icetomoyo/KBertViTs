@@ -13,23 +13,27 @@ import copy
 import json
 import math
 import subprocess
-import wave
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
-import soundfile as sf
 import torch
 from numpy.lib.stride_tricks import sliding_window_view
 from scipy.signal import resample_poly
 from torch import Tensor, nn
 
+from kbertvits.audio_io import read_audio_native_mono
 from kbertvits.model.config import VITSConfig, tiny_24k_config
 from kbertvits.model.spectral import SpecExtractor
 
 from .manifest import ManifestRecord, resolve_audio_path, validate_manifest
+
+
+class _G2PInput(Protocol):
+    id: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -48,62 +52,14 @@ class PreprocessSummary:
     meta_path: str
 
 
-def _read_wav_stdlib(path: Path) -> tuple[np.ndarray, int]:
-    """Pure-stdlib PCM WAV reader fallback (8/16/24/32-bit PCM, zero FFmpeg)."""
-    with wave.open(str(path), "rb") as wf:
-        n_channels = wf.getnchannels()
-        sampwidth = wf.getsampwidth()
-        sample_rate = wf.getframerate()
-        n_frames = wf.getnframes()
-        raw = wf.readframes(n_frames)
-
-    if sampwidth == 1:
-        data = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
-    elif sampwidth == 2:
-        data = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
-    elif sampwidth == 3:
-        raw_bytes = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3)
-        signed = (
-            raw_bytes[:, 0].astype(np.int32)
-            | (raw_bytes[:, 1].astype(np.int32) << 8)
-            | (raw_bytes[:, 2].astype(np.int32) << 16)
-        )
-        signed = np.where(signed & 0x800000, signed - 0x1000000, signed)
-        data = signed.astype(np.float32) / 8388608.0
-    elif sampwidth == 4:
-        data = np.frombuffer(raw, dtype="<i4").astype(np.float32) / 2147483648.0
-    else:
-        raise ValueError(f"Unsupported PCM sample width {sampwidth} bytes in '{path}'")
-
-    if n_channels > 1:
-        data = data.reshape(-1, n_channels)
-    return data, int(sample_rate)
-
-
 def load_audio_mono(audio_path: str | Path, target_sample_rate: int = 24000) -> np.ndarray:
     """Load an audio file as 1D float32 mono resampled to ``target_sample_rate`` (zero FFmpeg)."""
     if target_sample_rate <= 0:
         raise ValueError(f"target_sample_rate must be positive, got {target_sample_rate}")
 
-    path = Path(audio_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Audio file not found: {path}")
-
-    try:
-        audio, src_sr = sf.read(str(path), dtype="float32", always_2d=False)
-    except (sf.SoundFileError, RuntimeError, OSError):
-        audio, src_sr = _read_wav_stdlib(path)
-
-    arr = np.asarray(audio, dtype=np.float32)
-    if arr.ndim == 2:
-        arr = arr.mean(axis=1, dtype=np.float32)
-    elif arr.ndim != 1:
-        raise ValueError(f"Expected 1D or 2D audio array from '{path}', got shape {arr.shape}")
-
+    arr, src_sr = read_audio_native_mono(audio_path)
     if arr.size == 0:
         return np.zeros(0, dtype=np.float32)
-    if not np.isfinite(arr).all():
-        raise ValueError(f"Audio file '{path}' contains NaN or Inf samples")
 
     if int(src_sr) != int(target_sample_rate):
         gcd = math.gcd(int(target_sample_rate), int(src_sr))
@@ -211,7 +167,7 @@ def _default_runtime_dir() -> Path:
 
 
 def run_g2p_batch(
-    records: Sequence[ManifestRecord],
+    records: Sequence[_G2PInput],
     *,
     runtime_dir: str | Path | None = None,
     timeout_sec: float = 120.0,
@@ -466,26 +422,16 @@ def _tokenize_with_offsets(
     tokenizer: Any,
     text: str,
 ) -> tuple[list[int], list[int], list[tuple[int, int]], list[int]]:
-    if hasattr(tokenizer, "encode_with_offsets"):
-        encoded = tokenizer.encode_with_offsets(text)
-        input_ids = [int(x) for x in encoded["input_ids"]]
-        attention_mask = [int(x) for x in encoded["attention_mask"]]
-        offsets_raw = encoded.get("offset_mapping", encoded.get("offsets", []))
-        specials_raw = encoded.get("special_tokens_mask", encoded.get("specials", []))
-    else:
-        encoded = tokenizer(
-            text,
-            return_offsets_mapping=True,
-            return_special_tokens_mask=True,
-            truncation=False,
-        )
-        input_ids = [int(x) for x in encoded["input_ids"]]
-        attention_mask = [int(x) for x in encoded["attention_mask"]]
-        offsets_raw = encoded["offset_mapping"]
-        specials_raw = encoded["special_tokens_mask"]
-
-    offsets = [(int(o[0]), int(o[1])) for o in offsets_raw]
-    specials = [int(bool(s)) for s in specials_raw]
+    encoded = tokenizer(
+        text,
+        return_offsets_mapping=True,
+        return_special_tokens_mask=True,
+        truncation=False,
+    )
+    input_ids = [int(x) for x in encoded["input_ids"]]
+    attention_mask = [int(x) for x in encoded["attention_mask"]]
+    offsets = [(int(o[0]), int(o[1])) for o in encoded["offset_mapping"]]
+    specials = [int(bool(s)) for s in encoded["special_tokens_mask"]]
     return input_ids, attention_mask, offsets, specials
 
 
@@ -773,12 +719,15 @@ def preprocess_dataset(
             index_row = {
                 "id": rec.id,
                 "item_path": item_rel_path,
+                "audio_path": rec.audio_path,
                 "speaker_id": rec.speaker_id,
                 "speaker_index": speaker_index,
                 "language": rec.language,
                 "source_id": rec.source_id,
                 "license": rec.license,
                 "provenance": rec.provenance,
+                "teacher_model_id": rec.teacher_model_id,
+                "anti_distill_free": rec.anti_distill_free,
                 "num_frames": num_frames,
                 "num_phones": int(phone_ids_t.numel()),
                 "duration_sec": round(audio_t.numel() / float(sample_rate), 6),

@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--teacher-license",
         required=True,
-        help="Teacher code/weights license (must be in DATA_POLICY.md allowlist).",
+        help="Teacher code/weights license (Apache-2.0 or MIT per DATA_POLICY.md §2.3.1).",
     )
     parser.add_argument(
         "--anti-distill-free",

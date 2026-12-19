@@ -18,8 +18,10 @@ import math
 import os
 import random
 import wave
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -47,6 +49,8 @@ from .dataset import (
     collate_speech_batch,
     vits_config_from_dict,
 )
+from .manifest import validate_manifest
+from .preprocess import run_g2p_batch
 
 
 @dataclass
@@ -70,6 +74,8 @@ class TrainConfig:
     val_ratio: float = 0.05
     eval_interval: int = 0
     eval_samples: int = 1
+    eval_prompts: tuple[str, ...] | None = None
+    runtime_dir: str | None = None
     save_interval: int = 50
     device: str = "auto"
     amp: bool = True
@@ -88,6 +94,13 @@ class TrainConfig:
             raise ValueError(f"ema_decay must be in [0, 1), got {self.ema_decay}")
         if not (0.0 <= self.val_ratio < 1.0):
             raise ValueError(f"val_ratio must be in [0, 1), got {self.val_ratio}")
+        if self.eval_prompts is not None:
+            if isinstance(self.eval_prompts, str):
+                raise TypeError("eval_prompts must be a sequence of strings, not a single str")
+            cleaned = tuple(str(p).strip() for p in self.eval_prompts if str(p).strip())
+            self.eval_prompts = cleaned or None
+        if self.runtime_dir is not None:
+            self.runtime_dir = str(self.runtime_dir)
 
 
 @dataclass(frozen=True)
@@ -181,20 +194,37 @@ def _build_generator_optimizer(
     weight_decay: float,
     vocoder_lr_scale: float,
 ) -> torch.optim.AdamW:
-    if vocoder_lr_scale == 1.0:
-        params: Any = [p for p in model.parameters() if p.requires_grad]
-    else:
-        base_params = [
-            p for name, p in model.named_parameters() if p.requires_grad and not name.startswith("dec.")
-        ]
-        vocoder_params = [
-            p for name, p in model.named_parameters() if p.requires_grad and name.startswith("dec.")
-        ]
-        params = [
-            {"params": base_params, "lr": learning_rate},
-            {"params": vocoder_params, "lr": learning_rate * vocoder_lr_scale},
-        ]
+    base_params = [
+        p for name, p in model.named_parameters() if p.requires_grad and not name.startswith("dec.")
+    ]
+    vocoder_params = [
+        p for name, p in model.named_parameters() if p.requires_grad and name.startswith("dec.")
+    ]
+    params = [
+        {"params": base_params, "lr": learning_rate},
+        {"params": vocoder_params, "lr": learning_rate * vocoder_lr_scale},
+    ]
     return torch.optim.AdamW(params, lr=learning_rate, betas=(0.8, 0.99), weight_decay=weight_decay)
+
+
+def _optimizer_step(
+    loss: Tensor,
+    optimizer: torch.optim.Optimizer,
+    parameters: Iterable[nn.Parameter],
+    *,
+    max_grad_norm: float,
+    scaler: torch.amp.GradScaler | None,
+) -> None:
+    if scaler is not None:
+        scaler.scale(loss).backward()
+        scaler.unscale_(optimizer)
+        torch.nn.utils.clip_grad_norm_(parameters, max_grad_norm)
+        scaler.step(optimizer)
+        scaler.update()
+    else:
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(parameters, max_grad_norm)
+        optimizer.step()
 
 
 def _make_warmup_cosine_scheduler(
@@ -297,6 +327,8 @@ def _save_checkpoint_and_speakers(
     opt_d: torch.optim.Optimizer,
     sched_g: torch.optim.lr_scheduler.LRScheduler,
     sched_d: torch.optim.lr_scheduler.LRScheduler,
+    scaler_g: torch.amp.GradScaler | None,
+    scaler_d: torch.amp.GradScaler | None,
     model_config: VITSConfig,
     speaker_to_id: dict[str, int],
     train_config: TrainConfig,
@@ -316,6 +348,10 @@ def _save_checkpoint_and_speakers(
         "schedulers": {
             "generator": sched_g.state_dict(),
             "discriminator": sched_d.state_dict(),
+        },
+        "grad_scalers": {
+            "generator": scaler_g.state_dict() if scaler_g is not None else None,
+            "discriminator": scaler_d.state_dict() if scaler_d is not None else None,
         },
         "step": int(step),
         "model_config": asdict(model_config),
@@ -351,6 +387,7 @@ def _run_validation_and_eval_wavs(
     output_dir: Path,
     step: int,
     eval_samples: int,
+    prompt_phones: Sequence[tuple[int, list[int]]] | None = None,
 ) -> tuple[float | None, list[str]]:
     """Compute held-out Log-Mel L1 and synthesize deterministic eval WAVs using EMA weights."""
     orig_state: dict[str, Tensor] | None = None
@@ -390,29 +427,54 @@ def _run_validation_and_eval_wavs(
             if losses:
                 val_mel_l1 = float(sum(losses) / len(losses))
 
-        wav_source = val_dataset if len(val_dataset) > 0 else train_dataset
-        n_samples = min(int(eval_samples), len(wav_source))
-        for idx in range(n_samples):
-            item = wav_source[idx]
-            phone = item["phone"].unsqueeze(0).to(device)
-            phone_lengths = torch.tensor([phone.shape[1]], dtype=torch.int64, device=device)
-            bert = item["bert"].unsqueeze(0).to(device)
-            speaker_id = torch.tensor([item["speaker_id"]], dtype=torch.int64, device=device)
+        if prompt_phones:
+            bert_channels = int(model_config.text_encoder.bert_channels)
+            for prompt_idx, phone_ids in prompt_phones:
+                if not phone_ids:
+                    continue
+                phone = torch.tensor([phone_ids], dtype=torch.int64, device=device)
+                phone_lengths = torch.tensor([len(phone_ids)], dtype=torch.int64, device=device)
+                bert = torch.zeros((1, len(phone_ids), bert_channels), dtype=torch.float32, device=device)
+                speaker_id = torch.zeros((1,), dtype=torch.int64, device=device)
 
-            audio_hat, _, _, _ = generator.infer(
-                phone,
-                phone_lengths,
-                bert,
-                speaker_id,
-                noise_scale=0.0,
-                length_scale=1.0,
-                noise_scale_w=0.0,
-                sdp_ratio=0.0,
-            )
-            wav_np = audio_hat.squeeze().detach().cpu().float().numpy()
-            wav_path = output_dir / "eval" / f"step_{step}_{item['id']}.wav"
-            _write_pcm16_wav(wav_path, wav_np, sample_rate)
-            eval_wavs.append(str(wav_path))
+                audio_hat, _, _, _ = generator.infer(
+                    phone,
+                    phone_lengths,
+                    bert,
+                    speaker_id,
+                    noise_scale=0.0,
+                    length_scale=1.0,
+                    noise_scale_w=0.0,
+                    sdp_ratio=0.0,
+                )
+                wav_np = audio_hat.squeeze().detach().cpu().float().numpy()
+                wav_path = output_dir / "eval" / f"step_{step}_prompt_{prompt_idx}.wav"
+                _write_pcm16_wav(wav_path, wav_np, sample_rate)
+                eval_wavs.append(str(wav_path))
+        else:
+            wav_source = val_dataset if len(val_dataset) > 0 else train_dataset
+            n_samples = min(int(eval_samples), len(wav_source))
+            for idx in range(n_samples):
+                item = wav_source[idx]
+                phone = item["phone"].unsqueeze(0).to(device)
+                phone_lengths = torch.tensor([phone.shape[1]], dtype=torch.int64, device=device)
+                bert = item["bert"].unsqueeze(0).to(device)
+                speaker_id = torch.tensor([item["speaker_id"]], dtype=torch.int64, device=device)
+
+                audio_hat, _, _, _ = generator.infer(
+                    phone,
+                    phone_lengths,
+                    bert,
+                    speaker_id,
+                    noise_scale=0.0,
+                    length_scale=1.0,
+                    noise_scale_w=0.0,
+                    sdp_ratio=0.0,
+                )
+                wav_np = audio_hat.squeeze().detach().cpu().float().numpy()
+                wav_path = output_dir / "eval" / f"step_{step}_{item['id']}.wav"
+                _write_pcm16_wav(wav_path, wav_np, sample_rate)
+                eval_wavs.append(str(wav_path))
     finally:
         if orig_state is not None:
             generator.load_state_dict(orig_state, strict=True)
@@ -443,6 +505,8 @@ def train_model(
     val_ratio: float = 0.05,
     eval_interval: int = 0,
     eval_samples: int = 1,
+    eval_prompts: Sequence[str] | None = None,
+    runtime_dir: str | Path | None = None,
     save_interval: int = 50,
     resume_from: str | Path | None = None,
     finetune_from: str | Path | None = None,
@@ -472,6 +536,8 @@ def train_model(
         val_ratio=val_ratio,
         eval_interval=eval_interval,
         eval_samples=eval_samples,
+        eval_prompts=tuple(eval_prompts) if eval_prompts is not None and not isinstance(eval_prompts, str) else eval_prompts,  # type: ignore[arg-type]
+        runtime_dir=str(runtime_dir) if runtime_dir is not None else None,
         save_interval=save_interval,
         device=device,
         amp=amp,
@@ -479,6 +545,8 @@ def train_model(
     )
 
     cache_path = Path(cache_dir)
+    validate_manifest(cache_path / "index.jsonl", check_audio_exists=False)
+
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -610,6 +678,27 @@ def train_model(
         if isinstance(sched_state, dict):
             sched_g.load_state_dict(sched_state["generator"])
             sched_d.load_state_dict(sched_state["discriminator"])
+        # Re-sync generator base LRs so resuming with a modified vocoder_lr_scale takes effect cleanly.
+        sched_g.base_lrs = [
+            train_cfg.learning_rate,
+            train_cfg.learning_rate * train_cfg.vocoder_lr_scale,
+        ]
+        synced_lrs = [
+            base_lr * lmbda(sched_g.last_epoch)
+            for base_lr, lmbda in zip(sched_g.base_lrs, sched_g.lr_lambdas, strict=True)
+        ]
+        for group, base_lr, lr_val in zip(
+            opt_g.param_groups, sched_g.base_lrs, synced_lrs, strict=True
+        ):
+            group["initial_lr"] = base_lr
+            group["lr"] = lr_val
+        sched_g._last_lr = synced_lrs
+        scaler_state = ckpt.get("grad_scalers")
+        if isinstance(scaler_state, dict):
+            if scaler_g is not None and isinstance(scaler_state.get("generator"), dict):
+                scaler_g.load_state_dict(scaler_state["generator"])
+            if scaler_d is not None and isinstance(scaler_state.get("discriminator"), dict):
+                scaler_d.load_state_dict(scaler_state["discriminator"])
     elif finetune_from is not None and ckpt is not None:
         _load_finetune_weights(generator, ckpt)
         if ckpt.get("discriminator") is not None:
@@ -636,6 +725,18 @@ def train_model(
         num_workers=0,
         pin_memory=target_device.type == "cuda",
     )
+
+    prompt_phones: list[tuple[int, list[int]]] | None = None
+    if train_cfg.eval_interval > 0 and train_cfg.eval_prompts:
+        prompt_records = [
+            SimpleNamespace(id=f"prompt_{idx}", text=prompt)
+            for idx, prompt in enumerate(train_cfg.eval_prompts)
+        ]
+        g2p_prompts = run_g2p_batch(prompt_records, runtime_dir=train_cfg.runtime_dir)
+        prompt_phones = [
+            (idx, [int(p) for p in g2p_prompts[f"prompt_{idx}"].get("phoneIds", [])])
+            for idx in range(len(train_cfg.eval_prompts))
+        ]
 
     hop_length = int(model_cfg.mel.hop_length)
     segment_size = int(model_cfg.segment_size)
@@ -696,16 +797,13 @@ def train_model(
                 y_d_r, y_d_g, _, _ = discriminator(y_real, audio_hat.detach())
                 loss_d, _, _ = discriminator_loss(y_d_r, y_d_g)
 
-            if scaler_d is not None:
-                scaler_d.scale(loss_d).backward()
-                scaler_d.unscale_(opt_d)
-                torch.nn.utils.clip_grad_norm_(discriminator.parameters(), train_cfg.max_grad_norm)
-                scaler_d.step(opt_d)
-                scaler_d.update()
-            else:
-                loss_d.backward()
-                torch.nn.utils.clip_grad_norm_(discriminator.parameters(), train_cfg.max_grad_norm)
-                opt_d.step()
+            _optimizer_step(
+                loss_d,
+                opt_d,
+                discriminator.parameters(),
+                max_grad_norm=train_cfg.max_grad_norm,
+                scaler=scaler_d,
+            )
 
             # 2. Generator update
             opt_g.zero_grad(set_to_none=True)
@@ -733,16 +831,13 @@ def train_model(
                         + train_cfg.duration_loss_factor * loss_dur
                     )
 
-                if scaler_g is not None:
-                    scaler_g.scale(loss_g).backward()
-                    scaler_g.unscale_(opt_g)
-                    torch.nn.utils.clip_grad_norm_(generator.parameters(), train_cfg.max_grad_norm)
-                    scaler_g.step(opt_g)
-                    scaler_g.update()
-                else:
-                    loss_g.backward()
-                    torch.nn.utils.clip_grad_norm_(generator.parameters(), train_cfg.max_grad_norm)
-                    opt_g.step()
+                _optimizer_step(
+                    loss_g,
+                    opt_g,
+                    generator.parameters(),
+                    max_grad_norm=train_cfg.max_grad_norm,
+                    scaler=scaler_g,
+                )
             finally:
                 discriminator.requires_grad_(True)
 
@@ -774,6 +869,7 @@ def train_model(
                     output_dir=out_path,
                     step=step,
                     eval_samples=train_cfg.eval_samples,
+                    prompt_phones=prompt_phones,
                 )
 
             if step % train_cfg.save_interval == 0 or step == train_cfg.max_steps:
@@ -787,6 +883,8 @@ def train_model(
                     opt_d=opt_d,
                     sched_g=sched_g,
                     sched_d=sched_d,
+                    scaler_g=scaler_g,
+                    scaler_d=scaler_d,
                     model_config=model_cfg,
                     speaker_to_id=train_dataset.speaker_to_id,
                     train_config=train_cfg,

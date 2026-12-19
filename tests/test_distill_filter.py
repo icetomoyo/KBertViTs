@@ -77,6 +77,10 @@ class TestComplianceGate:
             ("open-tts-v1", "CC-BY-NC-4.0", True),
             ("open-tts-v1", "CC-BY-SA-4.0", True),
             ("open-tts-v1", "GPL-3.0", True),
+            ("open-tts-v1", "CC-BY-4.0", True),
+            ("open-tts-v1", "Commercial-Licensed", True),
+            ("open-tts-v1", "BSD-3-Clause", True),
+            ("open-tts-v1", "CC0-1.0", True),
             ("open-tts-v1", "Apache-2.0", False),
             ("openai_tts_hd", "Apache-2.0", True),
             ("elevenlabs-v2", "MIT", True),
@@ -117,6 +121,8 @@ class TestComplianceGate:
             )
 
         assert exc_info.value.violations
+        if teacher_license not in ("Apache-2.0", "MIT"):
+            assert "DATA_POLICY.md §2.3.1" in "\n".join(exc_info.value.violations)
         assert not out_manifest.exists()
 
     def test_rejects_blocked_candidate_source_id(self, tmp_path: Path) -> None:

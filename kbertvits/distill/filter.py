@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-import wave
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,19 +19,15 @@ from typing import Any
 
 import numpy as np
 
+from kbertvits.audio_io import read_audio_native_mono
 from kbertvits.train.manifest import (
     ALLOWED_LANGUAGES,
-    ALLOWED_LICENSES,
+    ALLOWED_TEACHER_LICENSES,
     ComplianceError,
     find_blocked_keyword,
     resolve_audio_path,
     validate_manifest,
 )
-
-try:
-    import soundfile as sf
-except ImportError:  # pragma: no cover - optional when only stdlib wave is used
-    sf = None  # type: ignore[assignment]
 
 _TOKEN_RE = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]|[a-z0-9]+(?:[.'][a-z0-9]+)*"
@@ -75,64 +70,6 @@ class _PassedCandidate:
     cer: float
     speaker_sim: float | None
     quality: SignalQuality
-
-
-def _read_wav_stdlib(path: Path) -> tuple[np.ndarray, int]:
-    """Pure-stdlib PCM WAV reader fallback (8/16/24/32-bit PCM, zero FFmpeg)."""
-    with wave.open(str(path), "rb") as wf:
-        n_channels = wf.getnchannels()
-        sampwidth = wf.getsampwidth()
-        sample_rate = wf.getframerate()
-        n_frames = wf.getnframes()
-        raw = wf.readframes(n_frames)
-
-    if sampwidth == 1:
-        data = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
-    elif sampwidth == 2:
-        data = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
-    elif sampwidth == 3:
-        raw_bytes = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 3)
-        signed = (
-            raw_bytes[:, 0].astype(np.int32)
-            | (raw_bytes[:, 1].astype(np.int32) << 8)
-            | (raw_bytes[:, 2].astype(np.int32) << 16)
-        )
-        signed = np.where(signed & 0x800000, signed - 0x1000000, signed)
-        data = signed.astype(np.float32) / 8388608.0
-    elif sampwidth == 4:
-        data = np.frombuffer(raw, dtype="<i4").astype(np.float32) / 2147483648.0
-    else:
-        raise ValueError(f"Unsupported PCM sample width {sampwidth} bytes in '{path}'")
-
-    if n_channels > 1:
-        data = data.reshape(-1, n_channels)
-    return data, int(sample_rate)
-
-
-def _load_audio_native_mono(audio_path: str | Path) -> tuple[np.ndarray, int]:
-    """Read audio as 1D float32 mono at its native sample rate using soundfile/wave only."""
-    path = Path(audio_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Audio file not found: {path}")
-
-    if sf is not None:
-        try:
-            audio, sample_rate = sf.read(str(path), dtype="float32", always_2d=False)
-        except (sf.SoundFileError, RuntimeError, OSError):
-            audio, sample_rate = _read_wav_stdlib(path)
-    else:
-        audio, sample_rate = _read_wav_stdlib(path)
-
-    arr = np.asarray(audio, dtype=np.float32)
-    if arr.ndim == 2:
-        arr = arr.mean(axis=1, dtype=np.float32)
-    elif arr.ndim != 1:
-        raise ValueError(f"Expected 1D or 2D audio array from '{path}', got shape {arr.shape}")
-
-    if arr.size > 0 and not np.isfinite(arr).all():
-        raise ValueError(f"Audio file '{path}' contains NaN or Inf samples")
-
-    return np.ascontiguousarray(arr, dtype=np.float32), int(sample_rate)
 
 
 def _tokenize_spoken_units(text: str, *, language: str = "mix") -> list[str]:
@@ -191,7 +128,7 @@ def analyze_signal_quality(
     max_chars_per_sec: float = 12.0,
 ) -> SignalQuality:
     """Analyze duration, RMS energy, clipping ratio, and speaking rate without FFmpeg."""
-    audio, sample_rate = _load_audio_native_mono(audio_path)
+    audio, sample_rate = read_audio_native_mono(audio_path)
     reasons: list[str] = []
 
     if audio.size == 0 or sample_rate <= 0:
@@ -260,11 +197,12 @@ def _validate_teacher_compliance(
         violations.append("teacher_license must be a non-empty string")
     else:
         blocked_lic = find_blocked_keyword(clean_license)
-        if clean_license not in ALLOWED_LICENSES:
+        if clean_license not in ALLOWED_TEACHER_LICENSES:
             hint = f" (prohibited pattern '{blocked_lic}')" if blocked_lic else ""
             violations.append(
                 f"disallowed teacher_license '{clean_license}'{hint}; "
-                f"allowed licenses: {sorted(ALLOWED_LICENSES)}"
+                f"per DATA_POLICY.md §2.3.1 allowed teacher licenses: "
+                f"{sorted(ALLOWED_TEACHER_LICENSES)}"
             )
         elif blocked_lic is not None:
             violations.append(

@@ -28,6 +28,7 @@ from kbertvits.model import VITSConfig, tiny_24k_config
 from kbertvits.train import (
     BucketSampler,
     CachedSpeechDataset,
+    ComplianceError,
     ModelEMA,
     TrainConfig,
     TrainSummary,
@@ -540,3 +541,156 @@ def test_train_cli_audit_json(tmp_path: Path) -> None:
     bad_report = json.loads(bad_proc.stdout)
     assert bad_report["ok"] is False
     assert len(bad_report["violations"]) >= 1
+
+
+def test_train_model_enforces_index_compliance_gate(tmp_path: Path) -> None:
+    cfg = _fast_vits_config(num_speakers=2)
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+    )
+    index_path = cache_dir / "index.jsonl"
+    orig_lines = [
+        json.loads(line)
+        for line in index_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    # 1. Tamper license to prohibited CC-BY-NC-SA-4.0
+    tampered_license = [dict(row) for row in orig_lines]
+    tampered_license[0]["license"] = "CC-BY-NC-SA-4.0"
+    index_path.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in tampered_license) + "\n",
+        encoding="utf-8",
+    )
+    out_nc = tmp_path / "out_nc"
+    with pytest.raises(ComplianceError) as exc_nc:
+        train_model(
+            cache_dir,
+            out_nc,
+            config=cfg,
+            max_steps=1,
+            batch_size=2,
+            device="cpu",
+            amp=False,
+        )
+    assert "CC-BY-NC-SA-4.0" in "\n".join(exc_nc.value.violations)
+    assert not out_nc.exists()
+
+    # 2. Strip provenance field
+    tampered_prov = [dict(row) for row in orig_lines]
+    tampered_prov[0].pop("provenance", None)
+    index_path.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in tampered_prov) + "\n",
+        encoding="utf-8",
+    )
+    out_prov = tmp_path / "out_prov"
+    with pytest.raises(ComplianceError) as exc_prov:
+        train_model(
+            cache_dir,
+            out_prov,
+            config=cfg,
+            max_steps=1,
+            batch_size=2,
+            device="cpu",
+            amp=False,
+        )
+    assert "provenance" in "\n".join(exc_prov.value.violations).lower()
+    assert not out_prov.exists()
+
+
+def test_resume_from_with_different_vocoder_lr_scale(tmp_path: Path) -> None:
+    cfg = _fast_vits_config(num_speakers=2)
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+    )
+    out_dir = tmp_path / "resume_scale_run"
+
+    # Initial run with vocoder_lr_scale=1.0
+    train_model(
+        cache_dir,
+        out_dir,
+        config=cfg,
+        max_steps=1,
+        batch_size=2,
+        learning_rate=2e-4,
+        warmup_steps=0,
+        vocoder_lr_scale=1.0,
+        val_ratio=0.0,
+        save_interval=1,
+        device="cpu",
+        amp=False,
+        seed=42,
+    )
+    ckpt_step1 = out_dir / "checkpoint_step_1.pt"
+    payload1 = torch.load(str(ckpt_step1), map_location="cpu", weights_only=True)
+    assert len(payload1["optimizers"]["generator"]["param_groups"]) == 2
+    assert "grad_scalers" in payload1
+
+    # Resume with different vocoder_lr_scale=0.5
+    resumed = train_model(
+        cache_dir,
+        out_dir,
+        max_steps=2,
+        batch_size=2,
+        learning_rate=2e-4,
+        warmup_steps=0,
+        vocoder_lr_scale=0.5,
+        val_ratio=0.0,
+        save_interval=1,
+        resume_from=ckpt_step1,
+        device="cpu",
+        amp=False,
+        seed=42,
+    )
+    assert resumed.steps_completed == 2
+    assert math.isfinite(resumed.final_g_loss)
+    assert math.isfinite(resumed.final_d_loss)
+
+    ckpt_step2 = out_dir / "checkpoint_step_2.pt"
+    payload2 = torch.load(str(ckpt_step2), map_location="cpu", weights_only=True)
+    groups2 = payload2["optimizers"]["generator"]["param_groups"]
+    assert len(groups2) == 2
+    assert groups2[1]["lr"] == pytest.approx(groups2[0]["lr"] * 0.5, rel=1e-5)
+
+
+def test_train_model_eval_prompts_synthesizes_valid_wav(tmp_path: Path) -> None:
+    cfg = _fast_vits_config(num_speakers=2)
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+    )
+    out_dir = tmp_path / "prompt_eval_run"
+
+    summary = train_model(
+        cache_dir,
+        out_dir,
+        config=cfg,
+        max_steps=1,
+        batch_size=2,
+        learning_rate=2e-4,
+        warmup_steps=0,
+        val_ratio=0.25,
+        eval_interval=1,
+        eval_prompts=["你好，测试一下。"],
+        save_interval=1,
+        device="cpu",
+        amp=False,
+        seed=99,
+    )
+    assert summary.steps_completed == 1
+    assert len(summary.eval_wavs) == 1
+    prompt_wav = Path(summary.eval_wavs[0])
+    assert prompt_wav == out_dir / "eval" / "step_1_prompt_0.wav"
+    assert prompt_wav.is_file()
+    raw_header = prompt_wav.read_bytes()[:12]
+    assert raw_header[:4] == b"RIFF" and raw_header[8:12] == b"WAVE"
+    with wave.open(str(prompt_wav), "rb") as wf:
+        assert wf.getframerate() == 24000
+        assert wf.getnchannels() == 1
+        assert wf.getsampwidth() == 2
+        assert wf.getnframes() > 0
