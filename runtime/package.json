@@ -8,8 +8,12 @@
     "node": ">=22.13.0"
   },
   "main": "./src/index.mjs",
+  "bin": {
+    "kbertvits-rt": "./cli.mjs"
+  },
   "exports": {
     ".": "./src/index.mjs",
+    "./cli": "./cli.mjs",
     "./g2p": "./src/g2p.mjs",
     "./symbols": "./src/symbols.mjs",
     "./tokenizer": "./src/tokenizer.mjs",

@@ -150,11 +150,12 @@ before merging.
 | `soundfile` | Audio I/O (WAV/FLAC via libsndfile LGPL-2.1 dynamic) | BSD-3-Clause (wrapper) | Allowed (verify LGPL dynamic linking if bundled; prefer stdlib `wave` for pure PCM/WAV in desktop runtime) |
 | `onnx` | ONNX model serialization | Apache-2.0 | Allowed |
 | `onnxruntime` / `onnxruntime-node` | Desktop CPU / DirectML inference | MIT | Allowed (primary desktop runtime) |
-| `pypinyin` | Chinese G2P (training/reference) | MIT | Allowed |
-| `jieba` | Chinese word segmentation | MIT | Allowed |
-| `cmudict` | English pronunciation dictionary | BSD-2-Clause | Allowed |
+| `numba` | Optional clean-room MAS JIT acceleration (training only) | BSD-2-Clause | Allowed (optional training extra) |
 | `pinyin-pro` | Single-source Node ESM Chinese G2P (`runtime/`) | MIT | Allowed (aligned with KBot desktop) |
 | `cmu-pronouncing-dictionary` | Node ESM English pronunciation dictionary (`runtime/`, CMUdict data) | ISC (wrapper) / BSD-2-Clause (CMUdict data) | Allowed |
+| `pypinyin` | Chinese G2P (optional reference only; not used in `runtime/`) | MIT | Allowed |
+| `jieba` | Chinese word segmentation (optional reference only; not used in `runtime/`) | MIT | Allowed |
+| `cmudict` | English pronunciation dictionary (optional reference only; not used in `runtime/`) | BSD-2-Clause | Allowed |
 
 > **Hard Gate**: Do NOT add `av` (PyAV), `torchcodec`, `ffmpeg-python` with GPL
 > binaries, or any `GPL`/`AGPL` package to this repository.
