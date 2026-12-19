@@ -77,6 +77,8 @@ class TrainConfig:
     eval_prompts: tuple[str, ...] | None = None
     runtime_dir: str | None = None
     save_interval: int = 50
+    num_workers: int = 0
+    cache_in_memory: bool = False
     device: str = "auto"
     amp: bool = True
     seed: int = 1234
@@ -84,6 +86,8 @@ class TrainConfig:
     def __post_init__(self) -> None:
         if self.max_steps < 1 or self.batch_size < 1 or self.save_interval < 1:
             raise ValueError("max_steps, batch_size, and save_interval must be >= 1")
+        if self.num_workers < 0:
+            raise ValueError(f"num_workers must be >= 0, got {self.num_workers}")
         if self.learning_rate <= 0.0 or self.max_grad_norm <= 0.0 or self.vocoder_lr_scale <= 0.0:
             raise ValueError("learning_rate, max_grad_norm, and vocoder_lr_scale must be > 0")
         if self.warmup_steps < 0 or self.eval_interval < 0 or self.eval_samples < 0:
@@ -530,6 +534,9 @@ def train_model(
     eval_prompts: Sequence[str] | None = None,
     runtime_dir: str | Path | None = None,
     save_interval: int = 50,
+    num_workers: int = 0,
+    cache_in_memory: bool = False,
+    generator_activation: str | None = None,
     resume_from: str | Path | None = None,
     finetune_from: str | Path | None = None,
     device: str = "auto",
@@ -561,6 +568,8 @@ def train_model(
         eval_prompts=tuple(eval_prompts) if eval_prompts is not None and not isinstance(eval_prompts, str) else eval_prompts,  # type: ignore[arg-type]
         runtime_dir=str(runtime_dir) if runtime_dir is not None else None,
         save_interval=save_interval,
+        num_workers=num_workers,
+        cache_in_memory=cache_in_memory,
         device=device,
         amp=amp,
         seed=seed,
@@ -601,12 +610,16 @@ def train_model(
     else:
         model_cfg = tiny_24k_config()
 
+    if generator_activation is not None:
+        model_cfg.generator.activation = str(generator_activation)
+
     train_dataset = CachedSpeechDataset(
         cache_path,
         segment_size=model_cfg.segment_size,
         val_ratio=train_cfg.val_ratio,
         split="train",
         seed=train_cfg.seed,
+        cache_in_memory=train_cfg.cache_in_memory,
     )
     val_dataset = CachedSpeechDataset(
         cache_path,
@@ -614,6 +627,7 @@ def train_model(
         val_ratio=train_cfg.val_ratio,
         split="val",
         seed=train_cfg.seed,
+        cache_in_memory=train_cfg.cache_in_memory,
     )
     if len(train_dataset) == 0:
         raise ValueError(
@@ -638,6 +652,7 @@ def train_model(
     target_device = _resolve_device(train_cfg.device)
     if target_device.type == "cuda":
         torch.cuda.manual_seed_all(train_cfg.seed)
+        torch.set_float32_matmul_precision("high")
 
     amp_enabled, amp_dtype, amp_dtype_name, scaler_g, scaler_d = _resolve_amp(
         target_device, train_cfg.amp
@@ -743,11 +758,13 @@ def train_model(
         drop_last=False,
         seed=train_cfg.seed,
     )
+    loader_workers = 0 if train_cfg.cache_in_memory else train_cfg.num_workers
     loader = DataLoader(
         train_dataset,
         batch_sampler=sampler,
         collate_fn=collate_speech_batch,
-        num_workers=0,
+        num_workers=loader_workers,
+        persistent_workers=loader_workers > 0,
         pin_memory=target_device.type == "cuda",
     )
 
@@ -879,6 +896,12 @@ def train_model(
                 "kl": float(loss_kl.detach().item()),
                 "duration": float(loss_dur.detach().item()),
             }
+            if step == 1 or step % 100 == 0 or step == train_cfg.max_steps:
+                with (out_path / "metrics.jsonl").open("a", encoding="utf-8") as mf:
+                    mf.write(
+                        json.dumps({"step": step, "lr": float(opt_g.param_groups[0]["lr"]), **last_metrics})
+                        + "\n"
+                    )
 
             if train_cfg.eval_interval > 0 and (
                 step % train_cfg.eval_interval == 0 or step == train_cfg.max_steps

@@ -86,6 +86,7 @@ class CachedSpeechDataset(Dataset[dict[str, Any]]):
         val_ratio: float = 0.0,
         split: Literal["all", "train", "val"] = "all",
         seed: int = 1234,
+        cache_in_memory: bool = False,
     ) -> None:
         if segment_size < 1:
             raise ValueError(f"segment_size must be >= 1, got {segment_size}")
@@ -145,11 +146,14 @@ class CachedSpeechDataset(Dataset[dict[str, Any]]):
 
         self.rows: list[dict[str, Any]] = selected
         self.lengths: list[int] = [int(row["num_frames"]) for row in selected]
+        self._memory_cache: list[dict[str, Any]] | None = None
+        if cache_in_memory:
+            self._memory_cache = [self._load_item(i) for i in range(len(self.rows))]
 
     def __len__(self) -> int:
         return len(self.rows)
 
-    def __getitem__(self, index: int) -> dict[str, Any]:
+    def _load_item(self, index: int) -> dict[str, Any]:
         row = self.rows[index]
         rel_path = row.get("item_path") or f"items/{row['id']}.pt"
         item_path = self.cache_dir / rel_path
@@ -163,6 +167,11 @@ class CachedSpeechDataset(Dataset[dict[str, Any]]):
             "speaker_id": int(item["speaker_index"]),
             "text": str(item.get("text", row.get("text", ""))),
         }
+
+    def __getitem__(self, index: int) -> dict[str, Any]:
+        if self._memory_cache is not None:
+            return self._memory_cache[index]
+        return self._load_item(index)
 
 
 class BucketSampler(Sampler[list[int]]):

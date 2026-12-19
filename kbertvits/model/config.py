@@ -95,7 +95,7 @@ class VITSConfig:
             channels=64,
             c_mults=[1, 2, 4, 8],
             strides=[2, 4, 4, 8],
-            activation="snake",
+            activation="silu",
             speaker_channels=512,
         )
     )

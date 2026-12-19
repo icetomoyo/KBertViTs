@@ -100,6 +100,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_tr.add_argument("--runtime-dir", default=None, help="Optional path to runtime/ directory.")
     p_tr.add_argument("--save-interval", type=int, default=50, help="Checkpoint save interval.")
+    p_tr.add_argument("--num-workers", type=int, default=0, help="DataLoader worker processes.")
+    p_tr.add_argument(
+        "--cache-in-memory",
+        action="store_true",
+        help="Preload cached .pt tensors into RAM for maximum single-GPU utilization.",
+    )
+    p_tr.add_argument(
+        "--activation",
+        choices=("silu", "snake", "leakyrelu"),
+        default=None,
+        help="Optional override for OobleckDecoder activation (default: silu).",
+    )
     p_tr.add_argument("--resume-from", default=None, help="Checkpoint path to resume from.")
     p_tr.add_argument("--finetune-from", default=None, help="Base checkpoint path to finetune.")
     p_tr.add_argument("--device", default="auto", help="Training device (auto/cuda/cpu).")
@@ -209,6 +221,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 eval_prompts=args.eval_prompt,
                 runtime_dir=args.runtime_dir,
                 save_interval=args.save_interval,
+                num_workers=args.num_workers,
+                cache_in_memory=args.cache_in_memory,
+                generator_activation=args.activation,
                 resume_from=args.resume_from,
                 finetune_from=args.finetune_from,
                 device=args.device,

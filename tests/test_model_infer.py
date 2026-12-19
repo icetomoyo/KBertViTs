@@ -70,7 +70,7 @@ def test_tiny_24k_config_defaults_and_invariants() -> None:
     assert cfg.generator.channels == 64
     assert cfg.generator.c_mults == [1, 2, 4, 8]
     assert cfg.generator.strides == [2, 4, 4, 8]
-    assert cfg.generator.activation == "snake"
+    assert cfg.generator.activation == "silu"
     assert math.prod(cfg.generator.strides) == cfg.mel.hop_length
 
     assert cfg.speaker_encoder.num_speakers == 12
