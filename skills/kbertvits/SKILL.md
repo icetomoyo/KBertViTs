@@ -1,12 +1,12 @@
 ---
 name: kbertvits
-description: Export KBertViTs ONNX voice models (`python -m kbertvits.export`), synthesize WAV audio or benchmark CPU/DirectML RTF with the zero-Python Node runtime (`runtime/cli.mjs` / `kbertvits-rt`), batch-run single-source ZH/EN G2P (`runtime/g2p-batch.mjs`), or embed `@kbertvits/runtime` into KBot/Electron with `AbortSignal` barge-in. Use when exporting checkpoints, generating speech WAVs, measuring desktop RTF/RSS, preprocessing ZH/EN phonemes, integrating Electron TTS, or verifying TTS license/data compliance. Do not use for WebUI hosting, FFmpeg transcoding, or training with NC/SA/unlicensed audio.
+description: Export KBertViTs ONNX voice models (`python -m kbertvits.export`), audit/preprocess/train single-GPU voice models (`python -m kbertvits.train`), filter compliant synthetic teacher corpora (`python -m kbertvits.distill`), synthesize WAV audio or benchmark CPU/DirectML RTF with the zero-Python Node runtime (`runtime/cli.mjs` / `kbertvits-rt`), batch-run single-source ZH/EN G2P (`runtime/g2p-batch.mjs`), or embed `@kbertvits/runtime` into KBot/Electron with `AbortSignal` barge-in. Use when auditing manifests, preprocessing datasets, training or fine-tuning voices, filtering synthetic distillation audio, exporting checkpoints, generating speech WAVs, measuring desktop RTF/RSS, preprocessing ZH/EN phonemes, integrating Electron TTS, or verifying TTS license/data compliance. Do not use for WebUI hosting, FFmpeg transcoding, or training with NC/SA/unlicensed audio.
 ---
 
 # KBertViTs Operations & Embedding Guide
 
 KBertViTs is a clean-room, MPL-2.0 non-autoregressive ZH/EN TTS engine split into two stacks:
-- `kbertvits/` (Python): acoustic backbone (`tiny-24k`), clean-room training MAS, and ONNX export.
+- `kbertvits/` (Python): acoustic backbone (`tiny-24k`), clean-room training MAS, compliant single-GPU training & synthetic filtering, and ONNX export.
 - `runtime/` (Node ESM `>=22.13`, zero Python / PyTorch / FFmpeg): single-source ZH/EN G2P, `onnxruntime-node` streaming inference, and thin CLI.
 
 ## 1. Quickstart Commands
@@ -44,6 +44,24 @@ Get-Content utterances.jsonl | node runtime/g2p-batch.mjs > phones.jsonl
 ```
 
 Reads `{"id": "...", "text": "..."}` JSONL on stdin and writes `{"id", "normText", "phoneIds", "word2ph", "segments"}` JSONL on stdout. Use this single JS source for training preprocessing so train and desktop inference share 100% identical phoneme IDs and `word2ph` alignments.
+
+### Compliant Training & Synthetic Distillation (Python, v0.2.0)
+
+```powershell
+# 1. Audit manifest.jsonl against DATA_POLICY.md (exits 2 on any NC/SA/commercial-API/rip violation)
+python -m kbertvits.train audit --manifest <manifest.jsonl> [--check-audio] --json
+
+# 2. Zero-FFmpeg audio conditioning (trim + -20 dBFS norm) + single-source JS G2P + ModernBERT cache
+python -m kbertvits.train preprocess --manifest <manifest.jsonl> --cache-dir <cache-dir> [--bert <local-dir-or-hf-id>] --json
+
+# 3. Single-GPU AMP pretraining or voice fine-tuning (EMA + BucketSampler + eval WAVs)
+python -m kbertvits.train train --cache-dir <cache-dir> --output-dir <out-dir> [--max-steps 5000] [--batch-size 8] [--finetune-from <base.pt> --vocoder-lr-scale 0.25] [--resume-from <latest.pt>] --json
+
+# 4. Filter open-licensed synthetic teacher candidates (signal quality + CER + speaker sim + Best-of-K -> manifest.jsonl)
+python -m kbertvits.distill --candidates <candidates.jsonl> --out <manifest.jsonl> --teacher-model <id> --teacher-license Apache-2.0 --anti-distill-free [--max-cer 0.02] [--min-speaker-sim 0.75] --json
+```
+
+`kbertvits.distill` reads precomputed `asr_text` (and optional `speaker_sim`) fields from each candidate JSONL line in offline CLI mode, enforces `DATA_POLICY.md` before writing output, and verifies the resulting `manifest.jsonl` with `validate_manifest`.
 
 ## 2. KBot / Electron Embedding (`@kbertvits/runtime`)
 

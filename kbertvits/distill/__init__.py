@@ -6,3 +6,19 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 """Compliant synthetic speech distillation and automated quality filtering (CER/MOS/speaker sim)."""
+
+from .filter import (
+    FilterSummary,
+    SignalQuality,
+    analyze_signal_quality,
+    compute_cer,
+    filter_synthetic_corpus,
+)
+
+__all__ = [
+    "FilterSummary",
+    "SignalQuality",
+    "analyze_signal_quality",
+    "compute_cer",
+    "filter_synthetic_corpus",
+]
