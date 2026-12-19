@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+.Python
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Rust runtimes
+node_modules/
+target/
+*.tsbuildinfo
+
+# Models, weights, checkpoints & ONNX artifacts (NEVER commit to Git)
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.onnx.data
+*.ort
+*.bin
+checkpoints/
+pretrained/
+models_cache/
+outputs/
+exports/
+
+# Datasets & audio files (NEVER commit to Git)
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.opus
+*.m4a
+*.pcm
+data/
+datasets/
+filelists/
+runs/
+logs/
+
+# Private compliance ledgers, contracts & local secrets
+private/
+.env
+.env.*
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

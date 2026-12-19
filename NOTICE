@@ -1,0 +1,49 @@
+KBertViTs
+Copyright (c) 2026 Wei Zhang (张伟), also known as icetomoyo / KodaX-AI
+<icetomoyo@gmail.com> <icetomoyo@163.com>
+Repository: https://github.com/icetomoyo/KBertViTs
+
+1. Source Code License (MPL-2.0)
+
+Except where explicitly noted otherwise, the source code in this repository is
+licensed under the Mozilla Public License, Version 2.0 (MPL-2.0). See the
+LICENSE file in the repository root for the complete license text.
+
+Under MPL-2.0:
+- Modifications to MPL-2.0 covered source files that are distributed must be
+  made available under MPL-2.0.
+- Larger works (including proprietary and closed-source commercial software
+  such as KBot) may combine and distribute KBertViTs without becoming subject
+  to MPL-2.0, provided MPL-2.0 file-level notice and source-availability
+  obligations are satisfied for any MPL-2.0 covered files.
+
+2. Commercial / Dual Licensing
+
+Wei Zhang (张伟), publishing as icetomoyo and KodaX-AI ("KodaX-AI"), retains
+copyright ownership over its original and contributed code in KBertViTs.
+KodaX-AI reserves the right to use, modify, integrate, and commercially license
+KodaX-AI-owned code (and contributions covered by the KBertViTs Contributor
+License Agreement) under separate proprietary or commercial license terms
+without MPL-2.0 copyleft restrictions.
+
+For commercial licensing inquiries, contact:
+Wei Zhang (张伟) / KodaX-AI <icetomoyo@gmail.com> <icetomoyo@163.com>
+
+3. Separation of Code License and Model Weights / Datasets
+
+The MPL-2.0 license in this repository applies strictly to source code and
+documentation in this repository. It does NOT automatically grant rights to
+model weights, checkpoints, speaker embeddings, or training datasets:
+- Publicly released community weights (if any) are governed by their own
+  explicit model card and license file.
+- Proprietary or commercially licensed voice models and private fine-tuned
+  checkpoints built with KBertViTs remain governed by their respective
+  proprietary licenses and voice-talent authorization agreements.
+- See DATA_POLICY.md for mandatory provenance and compliance rules governing
+  all training and distillation corpora.
+
+4. Third-Party Components
+
+Third-party open-source code, algorithms, and runtime dependencies referenced
+or adapted in KBertViTs remain governed by their respective permissive
+licenses. See THIRD_PARTY_NOTICES.md for full attributions and license texts.
