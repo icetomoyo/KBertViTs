@@ -172,6 +172,26 @@ def test_export_vits_fp16_preserves_rope_durations_and_parity(tmp_path: Path) ->
     assert parity.max_abs_diff < 2e-2
 
 
+def test_export_vits_int8_hybrid_shrinks_below_fp16_and_preserves_parity(tmp_path: Path) -> None:
+    """Hybrid INT8 (Transformers INT8 + vocoder FP16) shrinks size further while preserving parity."""
+    torch.manual_seed(37)
+    cfg = _tiny_fast_config()
+    cfg.generator.activation = "snake"
+    model = VITSModel(cfg).eval()
+
+    fp16_dir = export_model_dir(model, tmp_path / "vits_fp16", quant="fp16")
+    int8_dir = export_model_dir(model, tmp_path / "vits_int8", quant="int8-hybrid")
+
+    fp16_path = fp16_dir / "vits_infer.onnx"
+    int8_path = int8_dir / "vits_infer.onnx"
+    # Tiny test config shrinks enc_p/flow to 2 layers while keeping dec full-size FP16 (~0.70x).
+    assert int8_path.stat().st_size < fp16_path.stat().st_size * 0.75
+
+    parity = verify_onnx_parity(model, int8_path, atol=5e-2)
+    assert parity.passed
+    assert parity.max_abs_diff < 5e-2
+
+
 def test_export_model_dir_writes_flat_bundle_and_validates_speakers(tmp_path: Path) -> None:
     torch.manual_seed(29)
     cfg = _tiny_fast_config()

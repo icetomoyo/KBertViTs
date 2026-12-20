@@ -95,6 +95,7 @@ def export_modernbert_onnx(
     *,
     opset: int = 18,
     fp16: bool = False,
+    quant: str | None = None,
     tokenizer_json: str | Path | None = None,
 ) -> Path:
     """Export a ModernBERT encoder (or compatible ``nn.Module``) to ``modernbert.onnx``.
@@ -150,4 +151,5 @@ def export_modernbert_onnx(
         dynamic_axes=dynamic_axes,
         opset=opset,
         fp16=fp16,
+        quant=quant,
     )

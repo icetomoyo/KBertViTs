@@ -467,3 +467,16 @@ def test_text_and_posterior_encoders_clamp_logs_for_fp16_safety() -> None:
     assert float(logs_q.max().item()) <= 2.5 + 1e-6
     assert float(logs_q.min().item()) >= -8.0 - 1e-6
     assert torch.isfinite(z).all()
+
+
+def test_snake_beta_clamps_extreme_logscale_and_stays_finite_in_bf16() -> None:
+    from kbertvits.model.stable_audio import SnakeBeta
+
+    snake = SnakeBeta(in_features=8, alpha_logscale=True)
+    with torch.no_grad():
+        snake.alpha.fill_(50.0)
+        snake.beta.fill_(-50.0)
+    x = torch.randn(2, 8, 16, dtype=torch.bfloat16)
+    y = snake(x)
+    assert y.dtype == torch.bfloat16
+    assert torch.isfinite(y).all()

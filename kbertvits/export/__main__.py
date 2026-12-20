@@ -79,7 +79,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional local ModernBERT directory or HuggingFace model ID to export.",
     )
     parser.add_argument("--opset", type=int, default=18, help="ONNX opset version (default: 18).")
-    parser.add_argument("--fp16", action="store_true", help="Convert exported ONNX graphs to FP16.")
+    parser.add_argument("--fp16", action="store_true", help="Store ONNX weights in FP16 (FP32 compute).")
+    parser.add_argument(
+        "--quant",
+        choices=("fp32", "fp16", "int8-hybrid"),
+        default=None,
+        help="Weight compression mode: fp32, fp16, or int8-hybrid (Transformers INT8 + vocoder FP16).",
+    )
     parser.add_argument(
         "--verify",
         action="store_true",
@@ -131,6 +137,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    effective_quant = args.quant if args.quant is not None else ("fp16" if args.fp16 else "fp32")
     model, speakers = _load_model_and_speakers(args.checkpoint)
     out_dir = export_model_dir(
         model,
@@ -138,7 +145,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         bert_model_or_path=args.bert,
         speakers=speakers,
         opset=args.opset,
-        fp16=args.fp16,
+        fp16=effective_quant == "fp16",
+        quant=effective_quant,
     )
 
     vits_path = out_dir / "vits_infer.onnx"
@@ -148,13 +156,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         "vits_onnx": str(vits_path),
         "vits_size_mb": round(vits_path.stat().st_size / (1024.0 * 1024.0), 3),
         "modernbert_onnx": str(bert_path) if bert_path.is_file() else None,
-        "fp16": bool(args.fp16),
+        "fp16": bool(effective_quant == "fp16"),
+        "quant": effective_quant,
         "opset": int(args.opset),
     }
 
     if args.verify:
-        atol = args.atol if args.atol is not None else (2e-2 if args.fp16 else 1e-4)
-        parity = verify_onnx_parity(model, vits_path, atol=atol)
+        default_atol = {"fp32": 1e-4, "fp16": 2e-2, "int8-hybrid": 0.5}[effective_quant]
+        atol = args.atol if args.atol is not None else default_atol
+        drift = 2 if effective_quant == "int8-hybrid" else 0
+        parity = verify_onnx_parity(model, vits_path, atol=atol, allow_duration_drift_frames=drift)
         parity_dict = dataclasses.asdict(parity)
         parity_dict["checked_lengths"] = list(parity.checked_lengths)
         report["parity"] = parity_dict

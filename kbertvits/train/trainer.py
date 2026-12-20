@@ -555,6 +555,8 @@ def train_model(
     num_workers: int = 0,
     cache_in_memory: bool = False,
     generator_activation: str | None = None,
+    vocoder_channels: int | None = None,
+    flow_n_layers: int | None = None,
     segment_size: int | None = None,
     resume_from: str | Path | None = None,
     finetune_from: str | Path | None = None,
@@ -632,6 +634,14 @@ def train_model(
 
     if generator_activation is not None:
         model_cfg.generator.activation = str(generator_activation)
+    if vocoder_channels is not None:
+        if int(vocoder_channels) < 1:
+            raise ValueError(f"vocoder_channels must be >= 1, got {vocoder_channels}")
+        model_cfg.generator.channels = int(vocoder_channels)
+    if flow_n_layers is not None:
+        if int(flow_n_layers) < 1:
+            raise ValueError(f"flow_n_layers must be >= 1, got {flow_n_layers}")
+        model_cfg.flow.n_layers = int(flow_n_layers)
     if segment_size is not None:
         if int(segment_size) < 1:
             raise ValueError(f"segment_size must be >= 1, got {segment_size}")

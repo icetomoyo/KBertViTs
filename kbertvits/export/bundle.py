@@ -88,6 +88,7 @@ def export_model_dir(
     speakers: dict[str, list[float]] | None = None,
     opset: int = 18,
     fp16: bool = False,
+    quant: str | None = None,
     tokenizer_json: str | Path | None = None,
 ) -> Path:
     """Export minimal flat desktop model directory for zero-Python runtime loading.
@@ -98,8 +99,11 @@ def export_model_dir(
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    effective_quant = quant if quant is not None else ("fp16" if fp16 else "fp32")
     speaker_map = _extract_speakers(model, speakers)
-    export_vits_onnx(model, out_dir / "vits_infer.onnx", opset=opset, fp16=fp16)
+    export_vits_onnx(
+        model, out_dir / "vits_infer.onnx", opset=opset, fp16=fp16, quant=effective_quant
+    )
 
     if bert_model_or_path is not None:
         export_modernbert_onnx(
@@ -107,6 +111,7 @@ def export_model_dir(
             out_dir,
             opset=opset,
             fp16=fp16,
+            quant=effective_quant,
             tokenizer_json=tokenizer_json,
         )
     elif tokenizer_json is not None:
@@ -124,7 +129,8 @@ def export_model_dir(
         "bert_channels": int(cfg.text_encoder.bert_channels),
         "speaker_channels": int(cfg.speaker_encoder.output_channels),
         "n_vocab": int(cfg.text_encoder.n_vocab),
-        "fp16": bool(fp16),
+        "fp16": bool(effective_quant == "fp16"),
+        "quant": effective_quant,
         "opset": int(opset),
         "g2p_spec_version": G2P_SPEC_VERSION,
     }

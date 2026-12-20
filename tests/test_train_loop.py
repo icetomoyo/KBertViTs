@@ -747,3 +747,35 @@ def test_train_model_segment_size_override_and_checkpoint_pruning(tmp_path: Path
     assert (out_dir / "checkpoint_latest.pt").is_file()
     payload = torch.load(str(out_dir / "checkpoint_latest.pt"), map_location="cpu", weights_only=True)
     assert payload["model_config"]["segment_size"] == 12
+
+
+def test_train_model_supports_v2_flow_layers_and_vocoder_channels_overrides(tmp_path: Path) -> None:
+    cfg = _fast_vits_config(num_speakers=2)
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+        durations=[0.60, 0.65, 0.70, 0.75],
+    )
+    out_dir = tmp_path / "v2_arch_run"
+    summary = train_model(
+        cache_dir,
+        out_dir,
+        config=cfg,
+        max_steps=1,
+        batch_size=2,
+        warmup_steps=0,
+        val_ratio=0.0,
+        save_interval=1,
+        generator_activation="snake",
+        vocoder_channels=24,
+        flow_n_layers=3,
+        device="cpu",
+        amp=False,
+        seed=11,
+    )
+    assert summary.steps_completed == 1
+    payload = torch.load(str(out_dir / "checkpoint_latest.pt"), map_location="cpu", weights_only=True)
+    assert payload["model_config"]["generator"]["activation"] == "snake"
+    assert payload["model_config"]["generator"]["channels"] == 24
+    assert payload["model_config"]["flow"]["n_layers"] == 3

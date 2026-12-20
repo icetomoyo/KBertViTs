@@ -51,12 +51,14 @@ class SnakeBeta(nn.Module):
         self.no_div_by_zero = 1e-9
 
     def forward(self, x: Tensor) -> Tensor:
-        alpha = self.alpha
-        beta = self.beta
+        # Compute periodic activation in FP32 with bounded logscale to prevent BF16 AMP overflow.
+        x_f = x.float()
+        alpha = self.alpha.float()
+        beta = self.beta.float()
         if self.alpha_logscale:
-            alpha = torch.exp(alpha)
-            beta = torch.exp(beta)
-        return snake_beta(x, alpha, beta, eps=self.no_div_by_zero)
+            alpha = torch.exp(alpha.clamp(min=-4.0, max=4.0))
+            beta = torch.exp(beta.clamp(min=-4.0, max=4.0))
+        return snake_beta(x_f, alpha, beta, eps=self.no_div_by_zero).to(dtype=x.dtype)
 
 
 def WNConv1d(*args, **kwargs) -> nn.Module:

@@ -124,6 +124,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional override for OobleckDecoder activation (default: silu).",
     )
+    p_tr.add_argument(
+        "--vocoder-channels",
+        type=int,
+        default=None,
+        help="Optional override for OobleckDecoder base channels (e.g. 96 for v2).",
+    )
+    p_tr.add_argument(
+        "--flow-layers",
+        type=int,
+        default=None,
+        help="Optional override for Transformer layers per Flow block (e.g. 4 for v2).",
+    )
     p_tr.add_argument("--resume-from", default=None, help="Checkpoint path to resume from.")
     p_tr.add_argument("--finetune-from", default=None, help="Base checkpoint path to finetune.")
     p_tr.add_argument("--device", default="auto", help="Training device (auto/cuda/cpu).")
@@ -237,6 +249,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 num_workers=args.num_workers,
                 cache_in_memory=args.cache_in_memory,
                 generator_activation=args.activation,
+                vocoder_channels=args.vocoder_channels,
+                flow_n_layers=args.flow_layers,
                 segment_size=args.segment_size,
                 resume_from=args.resume_from,
                 finetune_from=args.finetune_from,

@@ -166,6 +166,7 @@ def export_vits_onnx(
     *,
     opset: int = 18,
     fp16: bool = False,
+    quant: str | None = None,
 ) -> Path:
     """Export ``VITSModel`` inference graph to a single ONNX file with fused weight_norm.
 
@@ -202,6 +203,7 @@ def export_vits_onnx(
         dynamic_axes=dynamic_axes,
         opset=opset,
         fp16=fp16,
+        quant=quant,
     )
 
 
@@ -212,6 +214,7 @@ def verify_onnx_parity(
     atol: float = 1e-4,
     phone_lengths_to_test: Sequence[int] = (16, 37),
     batch_size: int = 1,
+    allow_duration_drift_frames: int = 0,
 ) -> ParityResult:
     """Verify deterministic PyTorch vs ONNX Runtime audio parity across dynamic lengths."""
     path = Path(onnx_path)
@@ -274,15 +277,24 @@ def verify_onnx_parity(
                     f"Duration shape mismatch at T_phone={t_phone}: "
                     f"ORT {ort_durations.shape} != PyTorch {pt_durations.shape}"
                 )
-            if ort_audio.shape != pt_audio.shape:
-                raise AssertionError(
-                    f"Audio shape mismatch at T_phone={t_phone}: "
-                    f"ORT {ort_audio.shape} != PyTorch {pt_audio.shape}"
-                )
             if not np.isfinite(ort_audio).all():
                 raise AssertionError(f"Non-finite ORT audio output at T_phone={t_phone}")
 
-            abs_diff = np.abs(pt_audio.astype(np.float64) - ort_audio.astype(np.float64))
+            dur_drift = float(np.abs(pt_durations.astype(np.float64) - ort_durations.astype(np.float64)).sum())
+            if ort_audio.shape != pt_audio.shape:
+                if allow_duration_drift_frames <= 0 or dur_drift > allow_duration_drift_frames:
+                    raise AssertionError(
+                        f"Audio shape mismatch at T_phone={t_phone}: "
+                        f"ORT {ort_audio.shape} != PyTorch {pt_audio.shape} "
+                        f"(duration_drift={dur_drift:.1f} frames)"
+                    )
+                common_len = min(pt_audio.shape[-1], ort_audio.shape[-1])
+                abs_diff = np.abs(
+                    pt_audio[..., :common_len].astype(np.float64)
+                    - ort_audio[..., :common_len].astype(np.float64)
+                )
+            else:
+                abs_diff = np.abs(pt_audio.astype(np.float64) - ort_audio.astype(np.float64))
             max_diff = max(max_diff, float(abs_diff.max()))
             total_abs_diff += float(abs_diff.sum())
             total_elements += int(abs_diff.size)
