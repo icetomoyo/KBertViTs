@@ -153,6 +153,8 @@ def convert_onnx_to_fp16(onnx_path: Path, *, min_elements: int = 256) -> None:
     for init in graph.initializer:
         if init.data_type != TensorProto.FLOAT:
             continue
+        if "idft_basis" in init.name or "win_sq" in init.name:
+            continue
         arr = numpy_helper.to_array(init)
         if arr.size < min_elements:
             continue
@@ -211,6 +213,8 @@ def convert_onnx_to_int8_hybrid(
 
     for init in list(graph.initializer):
         if init.data_type != TensorProto.FLOAT:
+            continue
+        if "idft_basis" in init.name or "win_sq" in init.name:
             continue
         arr = numpy_helper.to_array(init)
         if arr.size < min_elements:

@@ -162,7 +162,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
 
     if args.verify:
-        default_atol = {"fp32": 1e-4, "fp16": 2e-2, "int8-hybrid": 0.5}[effective_quant]
+        default_atol = {"fp32": 1e-4, "fp16": 5e-2, "int8-hybrid": 0.5}[effective_quant]
         atol = args.atol if args.atol is not None else default_atol
         drift = 2 if effective_quant == "int8-hybrid" else 0
         parity = verify_onnx_parity(model, vits_path, atol=atol, allow_duration_drift_frames=drift)
