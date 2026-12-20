@@ -34,15 +34,22 @@ def _resolve_cli_providers(provider_arg: str) -> tuple[str, ...]:
     return (provider_arg.strip(),)
 
 
-def _load_model(checkpoint: str | None) -> VITSModel:
+def _load_model_and_speakers(
+    checkpoint: str | None,
+) -> tuple[VITSModel, dict[str, list[float]] | None]:
     if checkpoint is None:
-        return VITSModel(tiny_24k_config()).eval()
+        return VITSModel(tiny_24k_config()).eval(), None
 
     ckpt_path = Path(checkpoint)
     if not ckpt_path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
     raw = torch.load(str(ckpt_path), map_location="cpu", weights_only=True)
+    if isinstance(raw, dict) and ("generator" in raw or "ema_generator" in raw):
+        from kbertvits.train.trainer import load_checkpoint_for_export
+
+        return load_checkpoint_for_export(ckpt_path, use_ema=True)
+
     config: VITSConfig = tiny_24k_config()
     if isinstance(raw, dict):
         if "model" in raw and isinstance(raw["model"], dict):
@@ -56,7 +63,7 @@ def _load_model(checkpoint: str | None) -> VITSModel:
 
     model = VITSModel(config)
     model.load_state_dict(state_dict, strict=True)
-    return model.eval()
+    return model.eval(), None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -124,11 +131,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    model = _load_model(args.checkpoint)
+    model, speakers = _load_model_and_speakers(args.checkpoint)
     out_dir = export_model_dir(
         model,
         args.out,
         bert_model_or_path=args.bert,
+        speakers=speakers,
         opset=args.opset,
         fp16=args.fp16,
     )
@@ -145,7 +153,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
 
     if args.verify:
-        atol = args.atol if args.atol is not None else (float("inf") if args.fp16 else 1e-4)
+        atol = args.atol if args.atol is not None else (2e-2 if args.fp16 else 1e-4)
         parity = verify_onnx_parity(model, vits_path, atol=atol)
         parity_dict = dataclasses.asdict(parity)
         parity_dict["checked_lengths"] = list(parity.checked_lengths)

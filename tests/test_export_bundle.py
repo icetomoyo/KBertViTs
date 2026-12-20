@@ -154,6 +154,24 @@ def test_export_modernbert_onnx_fp16(tmp_path: Path) -> None:
         del session
 
 
+def test_export_vits_fp16_preserves_rope_durations_and_parity(tmp_path: Path) -> None:
+    """Regression: FP16 export must compress weights without overflowing RoPE theta=1e6."""
+    torch.manual_seed(31)
+    cfg = _tiny_fast_config()
+    model = VITSModel(cfg).eval()
+
+    fp32_dir = export_model_dir(model, tmp_path / "vits_fp32", fp16=False)
+    fp16_dir = export_model_dir(model, tmp_path / "vits_fp16", fp16=True)
+
+    fp32_path = fp32_dir / "vits_infer.onnx"
+    fp16_path = fp16_dir / "vits_infer.onnx"
+    assert fp16_path.stat().st_size < fp32_path.stat().st_size * 0.65
+
+    parity = verify_onnx_parity(model, fp16_path, atol=2e-2)
+    assert parity.passed
+    assert parity.max_abs_diff < 2e-2
+
+
 def test_export_model_dir_writes_flat_bundle_and_validates_speakers(tmp_path: Path) -> None:
     torch.manual_seed(29)
     cfg = _tiny_fast_config()

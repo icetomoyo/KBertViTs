@@ -14,9 +14,10 @@ from collections import deque
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import numpy as np
 import onnx
 import torch
-from onnxruntime.transformers import float16 as ort_float16
+from onnx import TensorProto, helper, numpy_helper
 from torch import Tensor, nn
 
 from kbertvits.model.stable_audio import SnakeBeta
@@ -136,17 +137,48 @@ def topological_sort_graph(graph: onnx.GraphProto) -> None:
     graph.node.extend(ordered)
 
 
-def convert_onnx_to_fp16(onnx_path: Path) -> None:
-    """Convert an exported ONNX graph to FP16 while preserving sensitive ops and I/O in FP32."""
+def convert_onnx_to_fp16(onnx_path: Path, *, min_elements: int = 256) -> None:
+    """Compress large FP32 weight initializers to FP16 with FP32 Cast nodes.
+
+    Keeping computation in FP32 while storing weights in FP16 cuts disk footprint
+    in half without overflowing RoPE frequencies (``theta=1e6 > 65504``),
+    duration cumulative sums, or attention masks, and runs faster on x86 CPUs.
+    """
     model_proto = onnx.load(str(onnx_path))
-    block_list = list(dict.fromkeys([*ort_float16.DEFAULT_OP_BLOCK_LIST, *FP16_SENSITIVE_OPS]))
-    fp16_proto = ort_float16.convert_float_to_float16(
-        model_proto,
-        keep_io_types=True,
-        op_block_list=block_list,
-    )
-    topological_sort_graph(fp16_proto.graph)
-    onnx.save(fp16_proto, str(onnx_path))
+    graph = model_proto.graph
+    existing_names = {init.name for init in graph.initializer}
+    existing_names.update(out for node in graph.node for out in node.output if out)
+
+    cast_nodes: list[onnx.NodeProto] = []
+    for init in graph.initializer:
+        if init.data_type != TensorProto.FLOAT:
+            continue
+        arr = numpy_helper.to_array(init)
+        if arr.size < min_elements:
+            continue
+        if not np.isfinite(arr).all() or float(np.max(np.abs(arr))) > 65000.0:
+            continue
+
+        orig_name = init.name
+        fp16_name = f"{orig_name}__fp16"
+        while fp16_name in existing_names:
+            fp16_name += "_"
+        existing_names.add(fp16_name)
+
+        fp16_init = numpy_helper.from_array(arr.astype(np.float16), name=fp16_name)
+        init.CopyFrom(fp16_init)
+        cast_nodes.append(
+            helper.make_node("Cast", inputs=[fp16_name], outputs=[orig_name], to=TensorProto.FLOAT)
+        )
+
+    if cast_nodes:
+        existing_nodes = list(graph.node)
+        del graph.node[:]
+        graph.node.extend(cast_nodes)
+        graph.node.extend(existing_nodes)
+
+    topological_sort_graph(graph)
+    onnx.save(model_proto, str(onnx_path))
 
 
 def export_torch_to_onnx(
