@@ -192,6 +192,28 @@ def test_export_vits_int8_hybrid_shrinks_below_fp16_and_preserves_parity(tmp_pat
     assert parity.max_abs_diff < 5e-2
 
 
+def test_export_vits_vocos_fp16_and_int8_hybrid_parity(tmp_path: Path) -> None:
+    """Vocos iSTFT decoder exports cleanly to ONNX Opset 18 in FP16 & int8-hybrid with dynamic lengths."""
+    torch.manual_seed(43)
+    cfg = _tiny_fast_config()
+    cfg.generator.vocoder_type = "vocos"
+    cfg.generator.vocos_dim = 64
+    cfg.generator.vocos_intermediate_dim = 192
+    cfg.generator.vocos_num_layers = 2
+    cfg.resolve_dimensions()
+    model = VITSModel(cfg).eval()
+
+    fp16_dir = export_model_dir(model, tmp_path / "vocos_fp16", quant="fp16")
+    int8_dir = export_model_dir(model, tmp_path / "vocos_int8", quant="int8-hybrid")
+
+    fp16_parity = verify_onnx_parity(model, fp16_dir / "vits_infer.onnx", atol=2e-2)
+    assert fp16_parity.passed
+    int8_parity = verify_onnx_parity(
+        model, int8_dir / "vits_infer.onnx", atol=5e-2, allow_duration_drift_frames=2
+    )
+    assert int8_parity.passed
+
+
 def test_export_model_dir_writes_flat_bundle_and_validates_speakers(tmp_path: Path) -> None:
     torch.manual_seed(29)
     cfg = _tiny_fast_config()

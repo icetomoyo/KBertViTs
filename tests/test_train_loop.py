@@ -779,3 +779,56 @@ def test_train_model_supports_v2_flow_layers_and_vocoder_channels_overrides(tmp_
     assert payload["model_config"]["generator"]["activation"] == "snake"
     assert payload["model_config"]["generator"]["channels"] == 24
     assert payload["model_config"]["flow"]["n_layers"] == 3
+
+
+def test_train_vocoder_only_hotswap_oobleck_to_vocos_preserves_backbone(tmp_path: Path) -> None:
+    cfg = _fast_vits_config(num_speakers=2)
+    cfg.segment_size = 8
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+        durations=[0.60, 0.65, 0.70, 0.75],
+    )
+    base_dir = tmp_path / "oobleck_base"
+    train_model(
+        cache_dir,
+        base_dir,
+        config=cfg,
+        max_steps=1,
+        batch_size=2,
+        warmup_steps=0,
+        val_ratio=0.0,
+        save_interval=1,
+        device="cpu",
+        amp=False,
+        seed=13,
+    )
+    base_payload = torch.load(str(base_dir / "checkpoint_latest.pt"), map_location="cpu", weights_only=True)
+    orig_enc_p_w = base_payload["ema_generator"]["enc_p.phone_emb.weight"].clone()
+
+    vocos_dir = tmp_path / "vocos_swap"
+    summary = train_model(
+        cache_dir,
+        vocos_dir,
+        finetune_from=base_dir / "checkpoint_latest.pt",
+        max_steps=2,
+        batch_size=2,
+        warmup_steps=0,
+        val_ratio=0.0,
+        save_interval=2,
+        vocoder_type="vocos",
+        vocos_dim=64,
+        vocos_layers=2,
+        vocoder_only=True,
+        device="cpu",
+        amp=False,
+        seed=17,
+    )
+    assert summary.steps_completed == 2
+    assert math.isfinite(summary.final_g_loss)
+    assert math.isfinite(summary.final_mel_loss)
+    swapped = torch.load(str(vocos_dir / "checkpoint_latest.pt"), map_location="cpu", weights_only=True)
+    assert swapped["model_config"]["generator"]["vocoder_type"] == "vocos"
+    # Frozen backbone weights must remain bit-exact to base checkpoint EMA!
+    assert torch.equal(swapped["generator"]["enc_p.phone_emb.weight"], orig_enc_p_w)

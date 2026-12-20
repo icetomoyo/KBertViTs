@@ -116,17 +116,25 @@ class VITSConfig:
 
     def resolve_dimensions(self) -> None:
         """Synchronize cross-module channels and validate structural invariants."""
-        if len(self.generator.c_mults) != len(self.generator.strides):
-            raise ValueError(
-                f"generator.c_mults length ({len(self.generator.c_mults)}) must match "
-                f"generator.strides length ({len(self.generator.strides)})"
-            )
+        if self.generator.vocoder_type == "oobleck":
+            if len(self.generator.c_mults) != len(self.generator.strides):
+                raise ValueError(
+                    f"generator.c_mults length ({len(self.generator.c_mults)}) must match "
+                    f"generator.strides length ({len(self.generator.strides)})"
+                )
 
-        upsample_factor = math.prod(self.generator.strides)
-        if upsample_factor != self.mel.hop_length:
+            upsample_factor = math.prod(self.generator.strides)
+            if upsample_factor != self.mel.hop_length:
+                raise ValueError(
+                    f"Product of generator.strides {self.generator.strides} ({upsample_factor}) "
+                    f"must equal mel.hop_length ({self.mel.hop_length})"
+                )
+        elif self.generator.vocoder_type == "vocos":
+            self.generator.vocos_n_fft = self.mel.n_fft
+            self.generator.vocos_hop_length = self.mel.hop_length
+        else:
             raise ValueError(
-                f"Product of generator.strides {self.generator.strides} ({upsample_factor}) "
-                f"must equal mel.hop_length ({self.mel.hop_length})"
+                f"Unsupported generator.vocoder_type: {self.generator.vocoder_type!r}"
             )
 
         expected_spec_channels = self.mel.n_fft // 2 + 1

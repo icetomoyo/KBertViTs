@@ -40,7 +40,7 @@ from kbertvits.model.loss import (
     kl_loss,
 )
 from kbertvits.model.model import VITSModel
-from kbertvits.model.segment_sampler import slice_segments
+from kbertvits.model.segment_sampler import sample_segments, slice_segments
 from kbertvits.model.spectral import LogMelSpectrogram
 
 from .dataset import (
@@ -71,6 +71,7 @@ class TrainConfig:
     adversarial_loss_factor: float = 1.0
     ema_decay: float = 0.999
     vocoder_lr_scale: float = 1.0
+    vocoder_only: bool = False
     val_ratio: float = 0.05
     eval_interval: int = 0
     eval_samples: int = 1
@@ -226,10 +227,15 @@ def _build_generator_optimizer(
     vocoder_params = [
         p for name, p in model.named_parameters() if p.requires_grad and name.startswith("dec.")
     ]
-    params = [
-        {"params": base_params, "lr": learning_rate},
-        {"params": vocoder_params, "lr": learning_rate * vocoder_lr_scale},
-    ]
+    params: list[dict[str, Any]] = []
+    if base_params:
+        params.append({"name": "base", "params": base_params, "lr": learning_rate})
+    if vocoder_params:
+        params.append(
+            {"name": "vocoder", "params": vocoder_params, "lr": learning_rate * vocoder_lr_scale}
+        )
+    if not params:
+        raise ValueError("Generator has no trainable parameters")
     return torch.optim.AdamW(params, lr=learning_rate, betas=(0.8, 0.99), weight_decay=weight_decay)
 
 
@@ -275,9 +281,19 @@ def _load_finetune_weights(generator: VITSModel, ckpt: dict[str, Any]) -> None:
     """Load compatible weights from a base checkpoint, safely adapting speaker embedding rows."""
     src_state: dict[str, Tensor] = ckpt.get("ema_generator") or ckpt["generator"]
     dst_state = generator.state_dict()
+    src_vtype = (
+        ckpt.get("model_config", {}).get("generator", {}).get("vocoder_type", "oobleck")
+        if isinstance(ckpt.get("model_config"), dict)
+        else "oobleck"
+    )
+    dst_vtype = getattr(generator.config.generator, "vocoder_type", "oobleck")
+    skip_vocoder = src_vtype != dst_vtype
     merged: dict[str, Tensor] = {}
 
     for key, dst_tensor in dst_state.items():
+        if skip_vocoder and key.startswith("dec."):
+            merged[key] = dst_tensor
+            continue
         if key not in src_state:
             merged[key] = dst_tensor
             continue
@@ -545,6 +561,7 @@ def train_model(
     adversarial_loss_factor: float = 1.0,
     ema_decay: float = 0.999,
     vocoder_lr_scale: float = 1.0,
+    vocoder_only: bool = False,
     val_ratio: float = 0.05,
     eval_interval: int = 0,
     eval_samples: int = 1,
@@ -555,7 +572,10 @@ def train_model(
     num_workers: int = 0,
     cache_in_memory: bool = False,
     generator_activation: str | None = None,
+    vocoder_type: str | None = None,
     vocoder_channels: int | None = None,
+    vocos_dim: int | None = None,
+    vocos_layers: int | None = None,
     flow_n_layers: int | None = None,
     segment_size: int | None = None,
     resume_from: str | Path | None = None,
@@ -583,6 +603,7 @@ def train_model(
         adversarial_loss_factor=adversarial_loss_factor,
         ema_decay=ema_decay,
         vocoder_lr_scale=vocoder_lr_scale,
+        vocoder_only=vocoder_only,
         val_ratio=val_ratio,
         eval_interval=eval_interval,
         eval_samples=eval_samples,
@@ -634,10 +655,21 @@ def train_model(
 
     if generator_activation is not None:
         model_cfg.generator.activation = str(generator_activation)
+    if vocoder_type is not None:
+        model_cfg.generator.vocoder_type = str(vocoder_type)
     if vocoder_channels is not None:
         if int(vocoder_channels) < 1:
             raise ValueError(f"vocoder_channels must be >= 1, got {vocoder_channels}")
         model_cfg.generator.channels = int(vocoder_channels)
+    if vocos_dim is not None:
+        if int(vocos_dim) < 1:
+            raise ValueError(f"vocos_dim must be >= 1, got {vocos_dim}")
+        model_cfg.generator.vocos_dim = int(vocos_dim)
+        model_cfg.generator.vocos_intermediate_dim = int(vocos_dim) * 3
+    if vocos_layers is not None:
+        if int(vocos_layers) < 1:
+            raise ValueError(f"vocos_layers must be >= 1, got {vocos_layers}")
+        model_cfg.generator.vocos_num_layers = int(vocos_layers)
     if flow_n_layers is not None:
         if int(flow_n_layers) < 1:
             raise ValueError(f"flow_n_layers must be >= 1, got {flow_n_layers}")
@@ -693,7 +725,15 @@ def train_model(
     )
 
     generator = VITSModel(model_cfg).to(target_device)
-    discriminator = Discriminator().to(target_device)
+    if train_cfg.vocoder_only:
+        for name, param in generator.named_parameters():
+            param.requires_grad_(name.startswith("dec."))
+    mrd_fft_sizes = (
+        (256, 512, 1024, 2048)
+        if model_cfg.generator.vocoder_type == "vocos"
+        else (2048, 1024, 512)
+    )
+    discriminator = Discriminator(fft_sizes=mrd_fft_sizes).to(target_device)
     mel_loss_fn = MultiScaleMelSpectrogramLoss(sample_rate=model_cfg.mel.sample_rate).to(
         target_device
     )
@@ -752,8 +792,12 @@ def train_model(
             sched_d.load_state_dict(sched_state["discriminator"])
         # Re-sync generator base LRs so resuming with a modified vocoder_lr_scale takes effect cleanly.
         sched_g.base_lrs = [
-            train_cfg.learning_rate,
-            train_cfg.learning_rate * train_cfg.vocoder_lr_scale,
+            (
+                train_cfg.learning_rate * train_cfg.vocoder_lr_scale
+                if group.get("name") == "vocoder"
+                else train_cfg.learning_rate
+            )
+            for group in opt_g.param_groups
         ]
         synced_lrs = [
             base_lr * lmbda(sched_g.last_epoch)
@@ -828,8 +872,13 @@ def train_model(
     latest_ckpt = out_path / "checkpoint_latest.pt"
     speakers_path = out_path / "speakers.json"
 
-    generator.train()
+    if train_cfg.vocoder_only:
+        generator.eval()
+        generator.dec.train()
+    else:
+        generator.train()
     discriminator.train()
+    trainable_g_params = [p for p in generator.parameters() if p.requires_grad]
     epoch = 0
 
     while step < train_cfg.max_steps:
@@ -841,27 +890,47 @@ def train_model(
                 for k, v in raw_batch.items()
             }
 
-            with torch.amp.autocast(
-                device_type=target_device.type,
-                dtype=amp_dtype,
-                enabled=amp_enabled,
-            ):
-                audio_hat, l_length, _, ids_slice, _, spec_mask, latent = generator(
-                    batch["phone"],
-                    batch["phone_lengths"],
-                    batch["bert"],
-                    batch["spec"],
-                    batch["spec_lengths"],
-                    batch["speaker_id"],
-                    global_step=step,
-                )
+            if train_cfg.vocoder_only:
+                with torch.no_grad():
+                    g = generator.speaker_encoder.inference(speaker_id=batch["speaker_id"])
+                    z, _, _, _ = generator.enc_q(batch["spec"], batch["spec_lengths"], g)
+                    z_slice, ids_slice, _ = sample_segments(
+                        z, batch["spec_lengths"], segment_size
+                    )
+                with torch.amp.autocast(
+                    device_type=target_device.type,
+                    dtype=amp_dtype,
+                    enabled=amp_enabled,
+                ):
+                    audio_hat = generator.dec(z_slice, g)
                 y_real = slice_segments(
                     batch["audio"], ids_slice * hop_length, segment_size * hop_length
                 )
-                if audio_hat.shape != y_real.shape:
-                    raise ValueError(
-                        f"Generator/audio segment mismatch: {tuple(audio_hat.shape)} != {tuple(y_real.shape)}"
+                l_length = torch.zeros((), device=target_device)
+                spec_mask = None
+                latent = None
+            else:
+                with torch.amp.autocast(
+                    device_type=target_device.type,
+                    dtype=amp_dtype,
+                    enabled=amp_enabled,
+                ):
+                    audio_hat, l_length, _, ids_slice, _, spec_mask, latent = generator(
+                        batch["phone"],
+                        batch["phone_lengths"],
+                        batch["bert"],
+                        batch["spec"],
+                        batch["spec_lengths"],
+                        batch["speaker_id"],
+                        global_step=step,
                     )
+                    y_real = slice_segments(
+                        batch["audio"], ids_slice * hop_length, segment_size * hop_length
+                    )
+            if audio_hat.shape != y_real.shape:
+                raise ValueError(
+                    f"Generator/audio segment mismatch: {tuple(audio_hat.shape)} != {tuple(y_real.shape)}"
+                )
 
             # 1. Discriminator update
             opt_d.zero_grad(set_to_none=True)
@@ -896,21 +965,31 @@ def train_model(
 
                 with torch.amp.autocast(device_type=target_device.type, enabled=False):
                     loss_mel = mel_loss_fn(y_real.float(), audio_hat.float())
-                    _, z_p, m_p, logs_p, _, logs_q = latent
-                    loss_kl = kl_loss(z_p, logs_q, m_p, logs_p, spec_mask)
-                    loss_dur = l_length.float().sum()
-                    loss_g = (
-                        train_cfg.adversarial_loss_factor * loss_adv.float()
-                        + train_cfg.feature_loss_factor * loss_fm.float()
-                        + train_cfg.mel_loss_factor * loss_mel
-                        + train_cfg.kl_loss_factor * loss_kl
-                        + train_cfg.duration_loss_factor * loss_dur
-                    )
+                    if train_cfg.vocoder_only:
+                        loss_kl = torch.zeros((), device=target_device)
+                        loss_dur = torch.zeros((), device=target_device)
+                        loss_g = (
+                            train_cfg.adversarial_loss_factor * loss_adv.float()
+                            + train_cfg.feature_loss_factor * loss_fm.float()
+                            + train_cfg.mel_loss_factor * loss_mel
+                        )
+                    else:
+                        assert latent is not None and spec_mask is not None
+                        _, z_p, m_p, logs_p, _, logs_q = latent
+                        loss_kl = kl_loss(z_p, logs_q, m_p, logs_p, spec_mask)
+                        loss_dur = l_length.float().sum()
+                        loss_g = (
+                            train_cfg.adversarial_loss_factor * loss_adv.float()
+                            + train_cfg.feature_loss_factor * loss_fm.float()
+                            + train_cfg.mel_loss_factor * loss_mel
+                            + train_cfg.kl_loss_factor * loss_kl
+                            + train_cfg.duration_loss_factor * loss_dur
+                        )
 
                 _optimizer_step(
                     loss_g,
                     opt_g,
-                    generator.parameters(),
+                    trainable_g_params,
                     max_grad_norm=train_cfg.max_grad_norm,
                     scaler=scaler_g,
                 )
@@ -953,6 +1032,9 @@ def train_model(
                     eval_samples=train_cfg.eval_samples,
                     prompt_phones=prompt_phones,
                 )
+                if train_cfg.vocoder_only:
+                    generator.eval()
+                    generator.dec.train()
 
             if step % train_cfg.save_interval == 0 or step == train_cfg.max_steps:
                 latest_ckpt, speakers_path = _save_checkpoint_and_speakers(

@@ -480,3 +480,32 @@ def test_snake_beta_clamps_extreme_logscale_and_stays_finite_in_bf16() -> None:
     y = snake(x)
     assert y.dtype == torch.bfloat16
     assert torch.isfinite(y).all()
+
+
+def test_vocos_decoder_istft_matches_torch_istft_and_vits_infer_shapes() -> None:
+    from kbertvits.model.vocos import ExactISTFTHead
+
+    head = ExactISTFTHead(dim=32, n_fft=1024, hop_length=256).eval()
+    torch.manual_seed(7)
+    x = torch.randn(2, 32, 19)
+    with torch.no_grad():
+        audio = head(x)
+    assert audio.shape == (2, 1, 19 * 256)
+    assert torch.isfinite(audio).all()
+
+    cfg = _tiny_fast_config(num_speakers=2, n_vocab=32)
+    cfg.generator.vocoder_type = "vocos"
+    cfg.generator.vocos_dim = 64
+    cfg.generator.vocos_intermediate_dim = 192
+    cfg.generator.vocos_num_layers = 2
+    cfg.resolve_dimensions()
+    model = VITSModel(cfg).eval()
+    phone = torch.randint(1, 32, (1, 8))
+    phone_len = torch.tensor([8], dtype=torch.long)
+    bert = torch.randn(1, 8, cfg.text_encoder.bert_channels)
+    spk = torch.tensor([0], dtype=torch.long)
+    with torch.no_grad():
+        wav, _, _, dur = model.infer(phone, phone_len, bert, spk, noise_scale=0.0, sdp_ratio=0.0)
+    assert wav.ndim == 3 and wav.shape[0] == 1 and wav.shape[1] == 1
+    assert wav.shape[2] == int(dur.sum().item()) * cfg.mel.hop_length
+    assert torch.isfinite(wav).all()

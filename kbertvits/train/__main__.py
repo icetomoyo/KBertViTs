@@ -87,6 +87,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=1.0,
         help="Relative LR multiplier for dec.* vocoder parameters.",
     )
+    p_tr.add_argument(
+        "--vocoder-only",
+        action="store_true",
+        help="Freeze enc_p/dp/flow/enc_q/speaker_encoder and train ONLY dec.* + discriminator.",
+    )
     p_tr.add_argument("--val-ratio", type=float, default=0.05, help="Validation split fraction.")
     p_tr.add_argument(
         "--eval-interval", type=int, default=0, help="Validation/eval WAV step interval (0=off)."
@@ -125,10 +130,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional override for OobleckDecoder activation (default: silu).",
     )
     p_tr.add_argument(
+        "--vocoder-type",
+        choices=("oobleck", "vocos"),
+        default=None,
+        help="Optional override for vocoder architecture (default: oobleck).",
+    )
+    p_tr.add_argument(
         "--vocoder-channels",
         type=int,
         default=None,
         help="Optional override for OobleckDecoder base channels (e.g. 96 for v2).",
+    )
+    p_tr.add_argument(
+        "--vocos-dim",
+        type=int,
+        default=None,
+        help="Optional override for VocosDecoder ConvNeXt hidden dim (default: 512).",
+    )
+    p_tr.add_argument(
+        "--vocos-layers",
+        type=int,
+        default=None,
+        help="Optional override for VocosDecoder ConvNeXt layer count (default: 8).",
     )
     p_tr.add_argument(
         "--flow-layers",
@@ -239,6 +262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 adversarial_loss_factor=args.adversarial_loss_factor,
                 ema_decay=args.ema_decay,
                 vocoder_lr_scale=args.vocoder_lr_scale,
+                vocoder_only=args.vocoder_only,
                 val_ratio=args.val_ratio,
                 eval_interval=args.eval_interval,
                 eval_samples=args.eval_samples,
@@ -249,7 +273,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 num_workers=args.num_workers,
                 cache_in_memory=args.cache_in_memory,
                 generator_activation=args.activation,
+                vocoder_type=args.vocoder_type,
                 vocoder_channels=args.vocoder_channels,
+                vocos_dim=args.vocos_dim,
+                vocos_layers=args.vocos_layers,
                 flow_n_layers=args.flow_layers,
                 segment_size=args.segment_size,
                 resume_from=args.resume_from,
