@@ -1,6 +1,6 @@
 ---
 name: kbertvits
-description: Synthesize 24 kHz ZH/EN speech or benchmark desktop CPU/DirectML RTF with the zero-Python Node runtime (`runtime/cli.mjs` / `kbertvits-rt`), customize/clone authorized voices on a single GPU via the v3 OT-CFM + HiFTNet workflow (`python -m kbertvits.train prepare-voice`, `preprocess-cfm`, `train-cfm`, `strip-base`), filter compliant synthetic teacher corpora (`python -m kbertvits.distill`), export `int8-hybrid` ONNX bundles (`python -m kbertvits.export`), or embed `@kbertvits/runtime` into KBot/Electron with `AbortSignal` barge-in. Use for offline TTS synthesis, RTF benchmarking, voice fine-tuning/cloning, ONNX export, single-source ZH/EN G2P, Electron TTS integration, or TTS compliance auditing. Do not use for WebUI hosting, FFmpeg transcoding, inference-time zero-shot cloning, or NC/SA/unlicensed audio.
+description: Synthesize 24 kHz ZH/EN speech or benchmark desktop CPU/DirectML RTF with the zero-Python Node runtime (`runtime/cli.mjs` / `kbertvits-rt`), pop up a minimal 15-second local voice recorder (`node runtime/cli.mjs record`), clone authorized voices in 15 seconds via isolated open-teacher augmentation + v3 OT-CFM fine-tuning (`python -m kbertvits.distill clone|augment|score-asr|filter`), customize studio voice folders (`python -m kbertvits.train prepare-voice`, `preprocess-cfm`, `train-cfm`, `strip-base`), export `int8-hybrid` ONNX bundles (`python -m kbertvits.export`), or embed `@kbertvits/runtime` into KBot/Electron with `AbortSignal` barge-in. Use for offline TTS synthesis, RTF benchmarking, 15s voice cloning, popup recording, voice fine-tuning, ONNX export, single-source ZH/EN G2P, Electron TTS integration, or TTS compliance auditing. Do not use for persistent WebUI hosting, FFmpeg transcoding, inference-time zero-shot cloning, or NC/SA/unlicensed audio.
 ---
 
 # KBertViTs — AI-Native Operations & Voice Customization Guide
@@ -35,7 +35,43 @@ Built-in voices in `kbertvits-v3-4spk`: `kbot_lin` (default ZH/EN female), `kbot
 
 ---
 
-## 2. AI-Native v3 Voice Customization / Fine-Tuning (Single GPU)
+## 2. 15-Second Voice Cloning (Agent-Driven Popup Recorder + Isolated Open Teacher -> 133 MiB ONNX)
+
+**Agent Execution Protocol (NEVER dump CLI commands for the user to run manually)**:
+When a user asks to clone their voice (e.g., *"帮我克隆我的声音"* / *"clone my voice"*):
+1. Confirm the desired voice ID (e.g. `my_voice`) and authorization (`self` or `licensed_actor`).
+2. Check whether `.venv-teacher` exists; if missing, create and populate it yourself (keep main `.venv` untouched).
+3. **Run `node runtime/cli.mjs record ...` yourself** so the minimal 24 kHz browser window pops up automatically on the user's screen, and tell the user to record 1–3 clips (~15s) or drag in a clean WAV and click **完成并保存**.
+4. Once `record` exits with JSON (`cancelled: false`), **automatically run `python -m kbertvits.distill clone ...` yourself** through augmentation, Whisper CER filtering, single-GPU fine-tuning, ONNX export, and preview WAV synthesis, then hand the user the final ONNX bundle and playable preview WAV.
+
+```powershell
+# One-time setup (Agent runs if .venv-teacher is missing; keeps main .venv clean)
+uv venv .venv-teacher --python 3.12
+uv pip install --python .venv-teacher/Scripts/python.exe --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match torch==2.14.1+cu130 qwen-tts soundfile
+
+# Step A: Agent pops up the 24 kHz browser recorder for the user (closes automatically on Finish)
+node runtime/cli.mjs record `
+  --out ./work/my_voice_rec `
+  --speaker my_voice `
+  --mode clone --json
+
+# Step B: Agent runs one-stop clone (augment -> Whisper CER filter -> preprocess -> train -> export ONNX + preview WAV)
+python -m kbertvits.distill clone `
+  --speaker my_voice `
+  --consent self `
+  --record-dir ./work/my_voice_rec `
+  --work-dir ./work/my_voice_clone `
+  --out-onnx ./exports/my_voice_onnx `
+  --base-ckpt ./exports/release/kbertvits-v3-base/kbertvits-v3-base.pt `
+  --hift ./pretrained/cosyvoice3-hift/hift.pt `
+  --count 120 --max-steps 1500 --quant int8-hybrid --json
+```
+
+Tip: Pass `--record` directly to `python -m kbertvits.distill clone` to launch the popup recorder automatically, or pass `--ref-audio ./clip.wav --ref-text "exact text"` if you already have a clean 10–20s WAV. For multi-sentence direct studio recording without a teacher, run `node runtime/cli.mjs record --out ./my_voice_wavs --speaker my_voice --mode studio --preset quick --json` and follow Section 3 below.
+
+---
+
+## 3. Direct Studio Voice Fine-Tuning (Single GPU, No Teacher)
 
 KBertViTs v3 customizes new voices via **single-GPU fine-tuning** from the compact EMA base checkpoint (`kbertvits-v3-base.pt`, `~133 MiB` FP16) rather than inference-time zero-shot cloning. Prepare a folder of authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` sidecars (or a TSV/CSV/JSONL `--transcripts` file), then run the 4-step pipeline:
 
@@ -93,7 +129,7 @@ Optional helpers:
 
 ---
 
-## 3. Electron / KBot In-Process Embedding (`@kbertvits/runtime`)
+## 4. Electron / KBot In-Process Embedding (`@kbertvits/runtime`)
 
 ```js
 import { createSynthesizer, encodeWavPcm16 } from "@kbertvits/runtime";
@@ -121,7 +157,7 @@ try {
 
 ---
 
-## 4. Non-Negotiable Compliance Guardrails
+## 5. Non-Negotiable Compliance Guardrails
 
 - **Source & Dependencies** — [`LICENSE`](../../LICENSE) (`MPL-2.0`), [`NOTICE`](../../NOTICE), [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md):
   - Strictly permissive dependencies (`MIT`, `Apache-2.0`, `BSD-*`, `ISC`, `Unlicense`, `CC0-1.0`, `MPL-2.0`).

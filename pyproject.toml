@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kbertvits"
-version = "0.1.1"
+version = "0.1.2"
 description = "Clean, commercial-safe, desktop-embeddable non-autoregressive TTS engine"
 readme = "README.md"
 license = "MPL-2.0"

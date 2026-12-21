@@ -28,6 +28,21 @@ export {
 } from "./tokenizer.mjs";
 export { encodeWavPcm16 } from "./wav.mjs";
 export {
+  CLONE_PROMPTS,
+  STUDIO_QUICK_PROMPTS,
+  STUDIO_STANDARD_PROMPTS,
+  SUPPORTED_MODES,
+  SUPPORTED_PRESETS,
+  loadPrompts,
+} from "./prompts.mjs";
+export {
+  analyzeWavPcm16,
+  decodeWavPcm16,
+  mergeWavPcm16Clips,
+  openRecorderWindow,
+  startRecorderSession,
+} from "./recorder.mjs";
+export {
   DEFAULT_DML_MEL_BUCKETS,
   SUPPORTED_PROVIDERS,
   createSynthesizer,

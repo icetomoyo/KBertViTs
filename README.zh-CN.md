@@ -198,11 +198,36 @@ try {
 
 ---
 
-<h2 id="voice-customization">AI 原生单卡音色微调 / 克隆（CLI + Skill，零 WebUI）</h2>
+<h2 id="voice-customization">15 秒弹窗录音 &amp; AI 原生单卡音色克隆（CLI + Skill，零常驻 WebUI）</h2>
 
-**KBertViTs 坚持彻底的 AI 原生设计**：不做臃肿脆弱的 WebUI 页面，而是提供**核心库 + 结构化 `--json` CLI + [`skills/kbertvits/SKILL.md`](skills/kbertvits/SKILL.md)**。任何主流 Coding Agent（Claude Code / Codex / Cursor / Antigravity / KBot）加载 Skill 后即可全自动帮你完成语料合规校验、微调定制与 ONNX 导出。
+**KBertViTs 坚持 AI 原生与轻量化设计**：不做臃肿常驻的 WebUI 服务端，而是提供 **按需弹出、录完即关的本地 24 kHz 录音小窗（`node runtime/cli.mjs record`）+ 结构化 `--json` CLI + [`skills/kbertvits/SKILL.md`](skills/kbertvits/SKILL.md)**。
 
-准备好合法授权的 `.wav`/`.flac`/`.ogg` 音频及同名 `.txt` 字幕（或 TSV/CSV/JSONL 转写表），拉取 **`132.58 MiB`** 精简微调底模（`kbertvits-v3-base.pt`），单张消费级 GPU 4 条命令跑通专属音色：
+### 方式 A：15 秒快速克隆（推荐，无需 15 分钟安静录音棚）
+
+你只需要找一个安静的 **15 秒** 在弹出小窗里念 1～3 句（或直接拖入已有干声 WAV），剩下的中英双语语料由**隔离环境 `.venv-teacher`** 中的 Apache-2.0 开源教师（`Qwen/Qwen3-TTS-12Hz-1.7B-Base`）自动代录扩增，经零 FFmpeg `openai/whisper-small`（MIT）CER 质检过滤后微调并导出 **`133 MiB`** 零 Python 离线 ONNX 包：
+
+```bash
+# 一次性准备隔离教师环境（不污染主 .venv 与桌面运行时）
+uv venv .venv-teacher --python 3.12
+uv pip install --python .venv-teacher/Scripts/python.exe --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match torch==2.14.1+cu130 qwen-tts soundfile
+
+# 1. 弹出极简无地址栏 24 kHz 录音小窗（录 1～3 句约 15 秒，点完成后自动关闭）
+node runtime/cli.mjs record --out ./work/my_voice_rec --speaker my_voice --mode clone --json
+
+# 2. 一键完成扩增 -> Whisper CER 过滤 -> 预处理 -> 单卡微调 -> 导出 int8-hybrid ONNX
+python -m kbertvits.distill clone \
+  --speaker my_voice --consent self \
+  --record-dir ./work/my_voice_rec \
+  --work-dir ./work/my_voice_clone \
+  --out-onnx ./exports/my_voice_onnx \
+  --base-ckpt ./kbertvits-v3-base.pt \
+  --hift ./pretrained/cosyvoice3-hift/hift.pt \
+  --count 120 --max-steps 1500 --quant int8-hybrid --json
+```
+
+### 方式 B：多句真人直录 / 已有音频目录微调（零教师模型依赖）
+
+若已有合法授权的 `.wav`/`.flac`/`.ogg` 干声及同名 `.txt` 字幕（或通过 `node runtime/cli.mjs record --mode studio --preset quick` 录制多句），拉取 **`132.58 MiB`** 精简微调底模（`kbertvits-v3-base.pt`），单张消费级 GPU 4 条命令跑通专属音色：
 
 ```bash
 # 1. 音频目录一键生成 DATA_POLICY.md 合规 manifest.jsonl（自动识别中/英/混读）

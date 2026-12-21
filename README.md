@@ -199,11 +199,36 @@ try {
 
 ---
 
-<h2 id="voice-customization">AI-Native Voice Customization (CLI + Skill, Zero WebUI)</h2>
+<h2 id="voice-customization">15-Second Popup Recording &amp; AI-Native Voice Cloning (CLI + Skill, Zero Persistent WebUI)</h2>
 
-**KBertViTs is intentionally AI-Native**: no fragile Gradio/WebUI server — just a clean library, structured `--json` CLI commands, and [`skills/kbertvits/SKILL.md`](skills/kbertvits/SKILL.md) so any coding agent (Claude Code, Codex, Cursor, Antigravity, KBot) can fine-tune, audit, export, and benchmark custom voices autonomously.
+**KBertViTs is intentionally AI-Native**: no bulky persistent Gradio/WebUI server — just an **ephemeral 24 kHz localhost popup recorder (`node runtime/cli.mjs record`)**, structured `--json` CLI commands, and [`skills/kbertvits/SKILL.md`](skills/kbertvits/SKILL.md).
 
-Drop authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` transcripts (or a TSV/CSV/JSONL file) into a folder, pull the compact **`132.58 MiB`** fine-tuning base checkpoint (`kbertvits-v3-base.pt`), and run 4 structured commands on a single GPU:
+### Option A: 15-Second Voice Cloning (Recommended — No 15-Minute Silent Studio Needed)
+
+Record 1–3 clean clips (~15 seconds total, or drag-and-drop an existing WAV) in the popup window, expand them into 120–150 bilingual utterances via an **isolated `.venv-teacher`** Apache-2.0 open teacher (`Qwen/Qwen3-TTS-12Hz-1.7B-Base`), filter with zero-FFmpeg MIT `openai/whisper-small` CER gating, fine-tune `kbertvits-v3-base.pt`, and export a **`133 MiB`** zero-Python ONNX bundle:
+
+```bash
+# One-time setup: isolate heavy teacher dependencies in .venv-teacher (keeps main .venv clean)
+uv venv .venv-teacher --python 3.12
+uv pip install --python .venv-teacher/Scripts/python.exe --extra-index-url https://download.pytorch.org/whl/cu130 --index-strategy unsafe-best-match torch==2.14.1+cu130 qwen-tts soundfile
+
+# 1. Pop up the minimal 24 kHz browser recorder (1-3 clips, closes automatically on Finish)
+node runtime/cli.mjs record --out ./work/my_voice_rec --speaker my_voice --mode clone --json
+
+# 2. One-stop clone: augment -> Whisper CER filter -> preprocess -> train-cfm -> export ONNX
+python -m kbertvits.distill clone \
+  --speaker my_voice --consent self \
+  --record-dir ./work/my_voice_rec \
+  --work-dir ./work/my_voice_clone \
+  --out-onnx ./exports/my_voice_onnx \
+  --base-ckpt ./kbertvits-v3-base.pt \
+  --hift ./pretrained/cosyvoice3-hift/hift.pt \
+  --count 120 --max-steps 1500 --quant int8-hybrid --json
+```
+
+### Option B: Direct Studio Voice Fine-Tuning (No Teacher Model)
+
+Drop authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` transcripts (or record multiple prompts via `node runtime/cli.mjs record --mode studio --preset quick`) into a folder, pull the compact **`132.58 MiB`** fine-tuning base checkpoint (`kbertvits-v3-base.pt`), and run 4 structured commands on a single GPU:
 
 ```bash
 # 1. Folder -> DATA_POLICY.md-validated manifest.jsonl (auto-detects zh/en/mix)

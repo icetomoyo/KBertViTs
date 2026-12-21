@@ -2,11 +2,11 @@
 
 > 全局唯一 Feature 登记表与顺序编号源（全仓递增，不再按版本重置为 `001`）。系统架构基线见 [ARCHITECTURE.md](ARCHITECTURE.md)，分版本设计块位于 `docs/features/`。
 
-Last Updated: 2026-12-19 14:35
+Last Updated: 2026-12-21 22:41
 
 ## Version Info
 
-- **Current Release**: `v0.2.0`
+- **Current Release**: `v0.1.2`
 - **Next Release**: `unplanned`
 - **Planned Versions**: _(none)_
 
@@ -16,6 +16,7 @@ Last Updated: 2026-12-19 14:35
 | :--- | :--- | :---: | :---: | :--- |
 | `v0.1.0` | Released | 3 | 3 / 3 | [v0.1.0.md](features/v0.1.0.md) |
 | `v0.2.0` | Released | 1 | 1 / 1 | [v0.2.0.md](features/v0.2.0.md) |
+| `v0.1.2` | Released | 1 | 1 / 1 | [v0.1.2.md](features/v0.1.2.md) |
 
 ## Feature Index
 
@@ -25,6 +26,7 @@ Last Updated: 2026-12-19 14:35
 | `002` | ONNX 导出、数值校验与桌面 RTF 实测 | New | Critical | `v0.1.0` | Completed | [v0.1.0#002](features/v0.1.0.md#feature_002-onnx-导出数值校验与桌面-rtf-实测) |
 | `003` | 单源 JS 中英 G2P、零 Python Node 运行时与薄 CLI/Skill | New | Critical | `v0.1.0` | Completed | [v0.1.0#003](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill) |
 | `004` | 合规单卡训练、微调与合成语料过滤 | New | High | `v0.2.0` | Completed | [v0.2.0#004](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤) |
+| `005` | 弹出式 15 秒录音小窗与开源教师一键声音克隆闭环 | New | High | `v0.1.2` | Completed | [v0.1.2#005](features/v0.1.2.md#feature_005-弹出式-15-秒录音小窗与开源教师一键声音克隆闭环) |
 
 ## Feature Details
 
@@ -52,8 +54,14 @@ Last Updated: 2026-12-19 14:35
 - **Description**: 实现遵循 `DATA_POLICY.md` 的 `manifest.jsonl` 校验、零 FFmpeg 音频预处理（批调 `runtime` G2P 保证训练推理 100% 同源）、单卡 AMP 预训练与音色微调脚本，以及针对开源合成音频的 CER/音质/声纹过滤脚本。
 - **Design**: [docs/features/v0.2.0.md](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤)
 
+### FEATURE_005: 弹出式 15 秒录音小窗与开源教师一键声音克隆闭环
+- **Status**: Completed (Released: `v0.1.2`, Completed: 2026-12-21)
+- **Category**: New | **Priority**: High | **Planned**: `v0.1.2`
+- **Description**: 新增按需弹出的纯 Node + Web Audio 本地录音小窗（`node runtime/cli.mjs record`，默认 15 秒快速克隆模式并支持多句直录与导入已有 WAV），打通独立隔离环境（`.venv-teacher`）的开源 `Qwen3-TTS` 代录扩增、零 FFmpeg `Whisper` CER 质检过滤与单卡 v3 微调导出 `int8-hybrid` ONNX 一键克隆闭环。
+- **Design**: [docs/features/v0.1.2.md](features/v0.1.2.md#feature_005-弹出式-15-秒录音小窗与开源教师一键声音克隆闭环)
+
 ## Summary
 
-- **Total**: 4 | **In Progress**: 0 | **Planned**: 0 | **Completed**: 4
-- **By Priority**: Critical: 3, High: 1, Medium: 0, Low: 0
-- **Current Release (`v0.2.0`)**: 4 / 4 planned features completed
+- **Total**: 5 | **In Progress**: 0 | **Planned**: 0 | **Completed**: 5
+- **By Priority**: Critical: 3, High: 2, Medium: 0, Low: 0
+- **Current Release (`v0.1.2`)**: 5 / 5 planned features completed

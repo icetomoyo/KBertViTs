@@ -9,6 +9,7 @@ build/
 dist/
 *.egg-info/
 .venv/
+.venv-teacher/
 venv/
 .pytest_cache/
 .ruff_cache/
@@ -47,6 +48,7 @@ datasets/
 filelists/
 runs/
 logs/
+work/
 
 # Private compliance ledgers, contracts & local secrets
 private/

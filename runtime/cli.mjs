@@ -17,7 +17,12 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { SUPPORTED_PROVIDERS, createSynthesizer, encodeWavPcm16 } from "./src/index.mjs";
+import {
+  SUPPORTED_PROVIDERS,
+  createSynthesizer,
+  encodeWavPcm16,
+  startRecorderSession,
+} from "./src/index.mjs";
 
 const DEFAULT_BENCH_TEXT = "你好，欢迎使用 KBertViTs 语音合成引擎，API v0.1.39 准备就绪。";
 
@@ -28,6 +33,7 @@ const USAGE = `Usage:
 Commands:
   synth   Synthesize text to a 16-bit mono PCM WAV file
   bench   Benchmark end-to-end synthesis RTF and RSS memory
+  record  Pop up a minimal local 24 kHz voice recorder window (zero-dep, closes on finish)
 
 synth options:
   --model-dir <dir>         Exported KBertViTs model directory (required)
@@ -66,6 +72,19 @@ bench options:
   --sdp-ratio <float>       Stochastic duration predictor ratio >= 0 (default: 0.5)
   --json                    Print structured JSON output
   -h, --help                Show help
+
+record options:
+  --out <dir>               Output directory for recorded WAV + TXT clips (required)
+  --speaker <id>            Target speaker / voice ID (default: my_voice)
+  --mode <clone|studio>     clone = 15s quick reference (1-3 clips), studio = multi-clip (default: clone)
+  --preset <clone|quick|standard>
+                            Built-in prompt script preset (default: clone for clone, quick for studio)
+  --prompts <file>          Optional custom .txt or .jsonl prompts file
+  --port <int>              Optional localhost port (default: 0 = OS ephemeral port)
+  --timeout <sec>           Optional auto-close timeout in seconds (0 = wait until finish/cancel)
+  --no-open                 Do not automatically open the browser popup window
+  --json                    Print structured JSON output
+  -h, --help                Show help
 `;
 
 const COMMON_OPTIONS = {
@@ -97,6 +116,19 @@ const BENCH_OPTIONS = {
   ...COMMON_OPTIONS,
   runs: { type: "string" },
   warmup: { type: "string" },
+};
+
+const RECORD_OPTIONS = {
+  out: { type: "string" },
+  speaker: { type: "string" },
+  mode: { type: "string" },
+  preset: { type: "string" },
+  prompts: { type: "string" },
+  port: { type: "string" },
+  timeout: { type: "string" },
+  "no-open": { type: "boolean", default: false },
+  json: { type: "boolean", default: false },
+  help: { type: "boolean", short: "h", default: false },
 };
 
 function parseFloatOpt(raw, name, fallback, { min = -Infinity, exclusiveMin = false } = {}) {
@@ -399,6 +431,75 @@ async function handleBench(rawArgs, io) {
   }
 }
 
+async function handleRecord(rawArgs, io) {
+  const { values } = parseArgs({
+    args: rawArgs,
+    options: RECORD_OPTIONS,
+    allowPositionals: false,
+    strict: true,
+  });
+
+  if (values.help) {
+    io.stdout.write(USAGE);
+    return 0;
+  }
+
+  const outDir = values.out?.trim();
+  if (!outDir) {
+    throw new Error("Missing required option: --out <dir>");
+  }
+
+  const speaker = values.speaker?.trim() || "my_voice";
+  const mode = (values.mode || "clone").trim().toLowerCase();
+  const preset = values.preset?.trim() || undefined;
+  const promptsFile = values.prompts?.trim() || undefined;
+  const port = parseIntOpt(values.port, "port", 0, { min: 0 });
+  const timeoutSec = parseIntOpt(values.timeout, "timeout", 0, { min: 0 });
+  const openBrowser = !values["no-open"];
+
+  const session = await startRecorderSession({
+    outDir,
+    speaker,
+    mode,
+    preset,
+    promptsFile,
+    port,
+    openBrowser,
+    timeoutSec,
+  });
+
+  io.stderr.write(
+    `[kbertvits-rt] Recorder listening at ${session.url} (mode=${mode}, speaker=${speaker}, out=${session.outDir})\n`,
+  );
+
+  const onSigint = () => {
+    session.close();
+  };
+  process.once("SIGINT", onSigint);
+  process.once("SIGTERM", onSigint);
+
+  let summary;
+  try {
+    summary = await session.waitForDone();
+  } finally {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigint);
+    await session.close();
+  }
+
+  if (values.json) {
+    io.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+  } else if (summary.cancelled) {
+    io.stdout.write(`Recording cancelled (${summary.recordedCount} clip(s) present in ${summary.outDir}).\n`);
+  } else {
+    io.stdout.write(
+      `Recorded ${summary.recordedCount} clip(s) (${summary.totalDurationSec.toFixed(2)}s total) -> ${summary.outDir}\n` +
+        `Primary reference: ${summary.referenceAudio}\n`,
+    );
+  }
+  return summary.cancelled ? 130 : 0;
+}
+
 /**
  * Execute the KBertViTs Node CLI and return a numeric exit code without calling `process.exit()`.
  *
@@ -422,6 +523,9 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     }
     if (subcommand === "bench") {
       return await handleBench(rest, { stdout: out, stderr: err });
+    }
+    if (subcommand === "record") {
+      return await handleRecord(rest, { stdout: out, stderr: err });
     }
     err.write(`[kbertvits-rt] Unknown command '${subcommand}'. Run with --help for usage.\n`);
     return 1;

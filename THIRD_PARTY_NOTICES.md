@@ -186,6 +186,8 @@ before merging.
 | `pypinyin` | Chinese G2P (optional reference only; not used in `runtime/`) | MIT | Allowed |
 | `jieba` | Chinese word segmentation (optional reference only; not used in `runtime/`) | MIT | Allowed |
 | `cmudict` | English pronunciation dictionary (optional reference only; not used in `runtime/`) | BSD-2-Clause | Allowed |
+| `openai/whisper-small` *(model weights via `transformers`)* | Zero-FFmpeg ASR round-trip CER quality gate (`kbertvits/distill/asr_scorer.py`, offline training only) | MIT | Allowed (optional distillation QA only; excluded from desktop runtime) |
+| `qwen-tts` + `Qwen/Qwen3-TTS-12Hz-1.7B-Base` *(isolated `.venv-teacher` only)* | Optional offline Zero-Shot teacher for 15s voice augmentation (`kbertvits/distill/teacher_worker.py`) | Apache-2.0 | Allowed (strictly isolated in optional `.venv-teacher`; never installed into main `.venv` or desktop runtime) |
 
 > **Hard Gate**: Do NOT add `av` (PyAV), `torchcodec`, `ffmpeg-python` with GPL
 > binaries, or any `GPL`/`AGPL` package to this repository.
