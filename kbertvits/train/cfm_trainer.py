@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import random
+import time
 import wave
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -512,6 +513,8 @@ def train_cfm_model(
     latest_ckpt = out_path / "checkpoint_latest.pt"
     saved_step_ckpts: list[Path] = []
     epoch = 0
+    t_start = time.monotonic()
+    start_step = step
 
     model.train()
     while step < max_steps:
@@ -550,10 +553,19 @@ def train_cfm_model(
             step += 1
             last_metrics = {k: float(v.detach().item()) for k, v in losses.items()}
             if step == 1 or step % 100 == 0 or step == max_steps:
+                lr_now = float(opt.param_groups[0]["lr"])
                 with (out_path / "metrics.jsonl").open("a", encoding="utf-8") as mf:
-                    mf.write(
-                        json.dumps({"step": step, "lr": float(opt.param_groups[0]["lr"]), **last_metrics})
-                        + "\n"
+                    mf.write(json.dumps({"step": step, "lr": lr_now, **last_metrics}) + "\n")
+                if step == 1 or step % 500 == 0 or step == max_steps:
+                    elapsed = max(1e-3, time.monotonic() - t_start)
+                    sps = (step - start_step) / elapsed
+                    eta_min = ((max_steps - step) / max(sps, 1e-6)) / 60.0
+                    print(
+                        f"[CFM] step {step}/{max_steps} | total={last_metrics['total']:.4f} "
+                        f"cfm={last_metrics['cfm']:.4f} prior={last_metrics['prior']:.4f} "
+                        f"dur={last_metrics['duration']:.4f} | lr={lr_now:.2e} | "
+                        f"{sps:.2f} it/s | ETA {eta_min:.1f}m",
+                        flush=True,
                     )
 
             if eval_interval > 0 and (step % eval_interval == 0 or step == max_steps) and len(val_ds) > 0:
@@ -582,6 +594,12 @@ def train_cfm_model(
                             rec_id = val_ds.rows[i]["id"]
                             _write_pcm16_wav(eval_dir / f"step_{step}_{rec_id}.wav", wav, 24000)
                 val_mel_l1 = float(np.mean(mel_errs)) if mel_errs else None
+                print(
+                    f"[CFM EVAL] step {step} | val_mel_l1={val_mel_l1:.4f}"
+                    if val_mel_l1 is not None
+                    else f"[CFM EVAL] step {step}",
+                    flush=True,
+                )
                 del eval_model
 
             if step % save_interval == 0 or step == max_steps:
@@ -600,6 +618,7 @@ def train_cfm_model(
                 step_ckpt = out_path / f"checkpoint_step_{step}.pt"
                 torch.save(payload, step_ckpt)
                 torch.save(payload, latest_ckpt)
+                print(f"[CFM SAVE] {step_ckpt}", flush=True)
                 saved_step_ckpts.append(step_ckpt)
                 if keep_last_checkpoints > 0 and len(saved_step_ckpts) > keep_last_checkpoints:
                     for old in saved_step_ckpts[:-keep_last_checkpoints]:
