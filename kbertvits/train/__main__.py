@@ -80,6 +80,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--duration-loss-factor", type=float, default=1.0)
     p_tr.add_argument("--feature-loss-factor", type=float, default=1.0)
     p_tr.add_argument("--adversarial-loss-factor", type=float, default=1.0)
+    p_tr.add_argument(
+        "--ola-loss-factor",
+        type=float,
+        default=0.0,
+        help="Weight for self-supervised Vocos STFT-OLA phase consistency loss (e.g. 2.0).",
+    )
+    p_tr.add_argument(
+        "--mel-loss-preset",
+        choices=("legacy", "speech24k", "vocos100"),
+        default="legacy",
+        help="Mel loss window preset (speech24k removes sub-pitch-period 32..256 windows).",
+    )
+    p_tr.add_argument(
+        "--gan-loss",
+        choices=("lsgan", "hinge"),
+        default="lsgan",
+        help="GAN loss family (hinge matches official Vocos/BigVGAN).",
+    )
+    p_tr.add_argument(
+        "--mrd-mode",
+        choices=("complex", "magnitude"),
+        default="complex",
+        help="MRD spectrogram input mode (magnitude is phase-invariant log1p(10*|STFT|)).",
+    )
+    p_tr.add_argument(
+        "--mrd-loss-coeff",
+        type=float,
+        default=1.0,
+        help="Relative weight for MRD adversarial and FM losses (e.g. 0.1 for official Vocos).",
+    )
+    p_tr.add_argument(
+        "--mpd-periods",
+        default=None,
+        help="Optional comma-separated MPD periods (e.g. '2,3,5,7,11').",
+    )
     p_tr.add_argument("--ema-decay", type=float, default=0.999, help="Generator EMA decay.")
     p_tr.add_argument(
         "--vocoder-lr-scale",
@@ -260,6 +295,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 duration_loss_factor=args.duration_loss_factor,
                 feature_loss_factor=args.feature_loss_factor,
                 adversarial_loss_factor=args.adversarial_loss_factor,
+                ola_loss_factor=args.ola_loss_factor,
+                mel_loss_preset=args.mel_loss_preset,
+                gan_loss=args.gan_loss,
+                mrd_mode=args.mrd_mode,
+                mrd_loss_coeff=args.mrd_loss_coeff,
+                mpd_periods=(
+                    tuple(int(p.strip()) for p in args.mpd_periods.split(",") if p.strip())
+                    if args.mpd_periods
+                    else None
+                ),
                 ema_decay=args.ema_decay,
                 vocoder_lr_scale=args.vocoder_lr_scale,
                 vocoder_only=args.vocoder_only,

@@ -33,15 +33,19 @@ from torch.utils.data import DataLoader
 from kbertvits.model.config import VITSConfig, tiny_24k_config
 from kbertvits.model.discriminator import Discriminator
 from kbertvits.model.loss import (
-    MultiScaleMelSpectrogramLoss,
+    discriminator_hinge_loss,
     discriminator_loss,
     feature_loss,
+    generator_hinge_loss,
     generator_loss,
     kl_loss,
+    make_mel_loss,
+    stft_ola_consistency_loss,
 )
 from kbertvits.model.model import VITSModel
 from kbertvits.model.segment_sampler import sample_segments, slice_segments
 from kbertvits.model.spectral import LogMelSpectrogram
+from kbertvits.model.vocos import VocosDecoder
 
 from .dataset import (
     BucketSampler,
@@ -69,6 +73,12 @@ class TrainConfig:
     duration_loss_factor: float = 1.0
     feature_loss_factor: float = 1.0
     adversarial_loss_factor: float = 1.0
+    ola_loss_factor: float = 0.0
+    mel_loss_preset: str = "legacy"
+    gan_loss: str = "lsgan"
+    mrd_mode: str = "complex"
+    mrd_loss_coeff: float = 1.0
+    mpd_periods: tuple[int, ...] | None = None
     ema_decay: float = 0.999
     vocoder_lr_scale: float = 1.0
     vocoder_only: bool = False
@@ -96,6 +106,14 @@ class TrainConfig:
             )
         if self.learning_rate <= 0.0 or self.max_grad_norm <= 0.0 or self.vocoder_lr_scale <= 0.0:
             raise ValueError("learning_rate, max_grad_norm, and vocoder_lr_scale must be > 0")
+        if self.ola_loss_factor < 0.0 or self.mrd_loss_coeff < 0.0:
+            raise ValueError("ola_loss_factor and mrd_loss_coeff must be >= 0")
+        if self.mel_loss_preset not in ("legacy", "speech24k", "vocos100"):
+            raise ValueError(f"Unsupported mel_loss_preset: {self.mel_loss_preset!r}")
+        if self.gan_loss not in ("lsgan", "hinge"):
+            raise ValueError(f"Unsupported gan_loss: {self.gan_loss!r}")
+        if self.mrd_mode not in ("complex", "magnitude"):
+            raise ValueError(f"Unsupported mrd_mode: {self.mrd_mode!r}")
         if self.warmup_steps < 0 or self.eval_interval < 0 or self.eval_samples < 0:
             raise ValueError("warmup_steps, eval_interval, and eval_samples must be >= 0")
         if not (0.0 < self.min_lr_ratio <= 1.0):
@@ -559,6 +577,12 @@ def train_model(
     duration_loss_factor: float = 1.0,
     feature_loss_factor: float = 1.0,
     adversarial_loss_factor: float = 1.0,
+    ola_loss_factor: float = 0.0,
+    mel_loss_preset: str = "legacy",
+    gan_loss: str = "lsgan",
+    mrd_mode: str = "complex",
+    mrd_loss_coeff: float = 1.0,
+    mpd_periods: Sequence[int] | None = None,
     ema_decay: float = 0.999,
     vocoder_lr_scale: float = 1.0,
     vocoder_only: bool = False,
@@ -601,6 +625,12 @@ def train_model(
         duration_loss_factor=duration_loss_factor,
         feature_loss_factor=feature_loss_factor,
         adversarial_loss_factor=adversarial_loss_factor,
+        ola_loss_factor=ola_loss_factor,
+        mel_loss_preset=mel_loss_preset,
+        gan_loss=gan_loss,
+        mrd_mode=mrd_mode,
+        mrd_loss_coeff=mrd_loss_coeff,
+        mpd_periods=tuple(int(p) for p in mpd_periods) if mpd_periods is not None else None,
         ema_decay=ema_decay,
         vocoder_lr_scale=vocoder_lr_scale,
         vocoder_only=vocoder_only,
@@ -729,15 +759,47 @@ def train_model(
         for name, param in generator.named_parameters():
             param.requires_grad_(name.startswith("dec."))
     mrd_fft_sizes = (
-        (256, 512, 1024, 2048)
-        if model_cfg.generator.vocoder_type == "vocos"
-        else (2048, 1024, 512)
+        (512, 1024, 2048)
+        if train_cfg.mrd_mode == "magnitude"
+        else (
+            (256, 512, 1024, 2048)
+            if model_cfg.generator.vocoder_type == "vocos"
+            else (2048, 1024, 512)
+        )
     )
-    discriminator = Discriminator(fft_sizes=mrd_fft_sizes).to(target_device)
-    mel_loss_fn = MultiScaleMelSpectrogramLoss(sample_rate=model_cfg.mel.sample_rate).to(
-        target_device
+    resolved_mpd_periods = (
+        train_cfg.mpd_periods
+        if train_cfg.mpd_periods is not None
+        else (2, 3, 5, 7, 11, 17, 23, 37)
     )
+    discriminator = Discriminator(
+        periods=resolved_mpd_periods,
+        fft_sizes=mrd_fft_sizes,
+        mrd_mode=train_cfg.mrd_mode,
+    ).to(target_device)
+    use_weighted_disc = (
+        train_cfg.mrd_mode == "magnitude"
+        or train_cfg.gan_loss == "hinge"
+        or train_cfg.mrd_loss_coeff != 1.0
+    )
+    disc_weights: list[float] | None = (
+        [1.0] * discriminator.num_mpd + [float(train_cfg.mrd_loss_coeff)] * discriminator.num_mrd
+        if use_weighted_disc
+        else None
+    )
+    mel_loss_fn = make_mel_loss(
+        sample_rate=model_cfg.mel.sample_rate,
+        preset=train_cfg.mel_loss_preset,
+    ).to(target_device)
     val_mel_transform = LogMelSpectrogram(model_cfg.mel).to(target_device)
+    vocos_head = (
+        generator.dec.vocoder.head
+        if isinstance(generator.dec.vocoder, VocosDecoder)
+        else None
+    )
+    track_ola = vocos_head is not None and train_cfg.ola_loss_factor > 0.0
+    if vocos_head is not None:
+        vocos_head._track_stft = track_ola
 
     opt_g = _build_generator_optimizer(
         generator,
@@ -817,8 +879,6 @@ def train_model(
                 scaler_d.load_state_dict(scaler_state["discriminator"])
     elif finetune_from is not None and ckpt is not None:
         _load_finetune_weights(generator, ckpt)
-        if ema is not None:
-            ema.sync_from(generator)
         if ckpt.get("discriminator") is not None:
             disc_src = ckpt["discriminator"]
             disc_dst = discriminator.state_dict()
@@ -933,6 +993,7 @@ def train_model(
                 )
 
             # 1. Discriminator update
+            spec_ri_pred = vocos_head.pop_last_stft_ri() if vocos_head is not None else None
             opt_d.zero_grad(set_to_none=True)
             with torch.amp.autocast(
                 device_type=target_device.type,
@@ -940,7 +1001,10 @@ def train_model(
                 enabled=amp_enabled,
             ):
                 y_d_r, y_d_g, _, _ = discriminator(y_real, audio_hat.detach())
-                loss_d, _, _ = discriminator_loss(y_d_r, y_d_g)
+                if train_cfg.gan_loss == "hinge":
+                    loss_d, _, _ = discriminator_hinge_loss(y_d_r, y_d_g, weights=disc_weights)
+                else:
+                    loss_d, _, _ = discriminator_loss(y_d_r, y_d_g, weights=disc_weights)
 
             _optimizer_step(
                 loss_d,
@@ -960,11 +1024,28 @@ def train_model(
                     enabled=amp_enabled,
                 ):
                     _, y_d_g_for_g, fmap_r, fmap_g = discriminator(y_real, audio_hat)
-                    loss_adv, _ = generator_loss(y_d_g_for_g)
-                    loss_fm = feature_loss(fmap_r, fmap_g)
+                    if train_cfg.gan_loss == "hinge":
+                        loss_adv, _ = generator_hinge_loss(y_d_g_for_g, weights=disc_weights)
+                    else:
+                        loss_adv, _ = generator_loss(y_d_g_for_g, weights=disc_weights)
+                    loss_fm = feature_loss(
+                        fmap_r,
+                        fmap_g,
+                        weights=disc_weights,
+                        normalize_per_disc=use_weighted_disc,
+                    )
 
                 with torch.amp.autocast(device_type=target_device.type, enabled=False):
                     loss_mel = mel_loss_fn(y_real.float(), audio_hat.float())
+                    if track_ola and spec_ri_pred is not None and vocos_head is not None:
+                        loss_ola = stft_ola_consistency_loss(
+                            audio_hat.float(),
+                            spec_ri_pred,
+                            n_fft=vocos_head.n_fft,
+                            hop_length=vocos_head.hop_length,
+                        )
+                    else:
+                        loss_ola = torch.zeros((), device=target_device)
                     if train_cfg.vocoder_only:
                         loss_kl = torch.zeros((), device=target_device)
                         loss_dur = torch.zeros((), device=target_device)
@@ -972,6 +1053,7 @@ def train_model(
                             train_cfg.adversarial_loss_factor * loss_adv.float()
                             + train_cfg.feature_loss_factor * loss_fm.float()
                             + train_cfg.mel_loss_factor * loss_mel
+                            + train_cfg.ola_loss_factor * loss_ola
                         )
                     else:
                         assert latent is not None and spec_mask is not None
@@ -982,6 +1064,7 @@ def train_model(
                             train_cfg.adversarial_loss_factor * loss_adv.float()
                             + train_cfg.feature_loss_factor * loss_fm.float()
                             + train_cfg.mel_loss_factor * loss_mel
+                            + train_cfg.ola_loss_factor * loss_ola
                             + train_cfg.kl_loss_factor * loss_kl
                             + train_cfg.duration_loss_factor * loss_dur
                         )
@@ -1006,6 +1089,9 @@ def train_model(
                 "g_total": float(loss_g.detach().item()),
                 "d_total": float(loss_d.detach().item()),
                 "mel": float(loss_mel.detach().item()),
+                "adv": float(loss_adv.detach().item()),
+                "fm": float(loss_fm.detach().item()),
+                "ola": float(loss_ola.detach().item()),
                 "kl": float(loss_kl.detach().item()),
                 "duration": float(loss_dur.detach().item()),
             }

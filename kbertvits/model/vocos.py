@@ -105,6 +105,14 @@ class ExactISTFTHead(nn.Module):
 
         self.register_buffer("idft_basis", idft_basis, persistent=False)
         self.register_buffer("win_sq", win_sq, persistent=False)
+        self._track_stft = False
+        self._last_spec_ri: Tensor | None = None
+
+    def pop_last_stft_ri(self) -> Tensor | None:
+        """Return and clear the tracked pre-OLA complex STFT tensor."""
+        spec_ri = self._last_spec_ri
+        self._last_spec_ri = None
+        return spec_ri
 
     def forward(self, x: Tensor) -> Tensor:
         """Map ``(B, dim, T_mel)`` to mono waveform ``(B, 1, T_mel * hop_length)``."""
@@ -117,6 +125,8 @@ class ExactISTFTHead(nn.Module):
             re = mag * torch.cos(raw_phase)
             im = mag * torch.sin(raw_phase)
             spec_ri = torch.cat([re, im], dim=1)
+            if self._track_stft and self.training and not torch.onnx.is_in_onnx_export():
+                self._last_spec_ri = spec_ri
 
             basis = self.idft_basis.to(device=x.device, dtype=torch.float32)
             win_sq = self.win_sq.to(device=x.device, dtype=torch.float32)

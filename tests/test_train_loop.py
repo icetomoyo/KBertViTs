@@ -832,3 +832,46 @@ def test_train_vocoder_only_hotswap_oobleck_to_vocos_preserves_backbone(tmp_path
     assert swapped["model_config"]["generator"]["vocoder_type"] == "vocos"
     # Frozen backbone weights must remain bit-exact to base checkpoint EMA!
     assert torch.equal(swapped["generator"]["enc_p.phone_emb.weight"], orig_enc_p_w)
+
+
+def test_train_clean_phase_recipe_hinge_magnitude_mrd_and_ola(tmp_path: Path) -> None:
+    """End-to-end CPU smoke test for v2.2 clean speech24k + Hinge + magnitude MRD + OLA recipe."""
+    cfg = _fast_vits_config(num_speakers=2)
+    cfg.segment_size = 8
+    cache_dir = _build_preprocessed_corpus(
+        tmp_path / "data",
+        speakers=["spk_a", "spk_b"],
+        cfg=cfg,
+        durations=[0.60, 0.65, 0.70, 0.75],
+    )
+    out_dir = tmp_path / "clean_vocos"
+    summary = train_model(
+        cache_dir,
+        out_dir,
+        config=cfg,
+        max_steps=2,
+        batch_size=2,
+        warmup_steps=0,
+        val_ratio=0.0,
+        save_interval=2,
+        vocoder_type="vocos",
+        vocos_dim=64,
+        vocos_layers=2,
+        mel_loss_preset="speech24k",
+        gan_loss="hinge",
+        mrd_mode="magnitude",
+        mrd_loss_coeff=0.1,
+        mpd_periods=(2, 3, 5, 7, 11),
+        ola_loss_factor=2.0,
+        device="cpu",
+        amp=False,
+        seed=23,
+    )
+    assert summary.steps_completed == 2
+    assert math.isfinite(summary.final_g_loss)
+    assert math.isfinite(summary.final_d_loss)
+    assert math.isfinite(summary.final_mel_loss)
+    metrics_lines = (out_dir / "metrics.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    last = json.loads(metrics_lines[-1])
+    assert last["ola"] > 0.0 and math.isfinite(last["ola"])
+    assert math.isfinite(last["fm"]) and math.isfinite(last["adv"])

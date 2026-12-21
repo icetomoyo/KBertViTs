@@ -213,6 +213,29 @@ def test_export_vits_vocos_fp16_and_int8_hybrid_parity(tmp_path: Path) -> None:
     )
     assert int8_parity.passed
 
+    # Regression: int8-hybrid must NEVER quantize VocosDecoder linear layers (incl. head.proj)
+    # even when TorchScript exports them as anonymous `onnx::MatMul_*` initializers.
+    int8_proto = onnx.load(str(int8_dir / "vits_infer.onnx"))
+    int8_init_names = {
+        init.name for init in int8_proto.graph.initializer if init.data_type == onnx.TensorProto.INT8
+    }
+    dequant_out_to_int8: dict[str, str] = {}
+    cast_out_to_in: dict[str, str] = {}
+    for node in int8_proto.graph.node:
+        if node.op_type == "Cast" and node.input and node.input[0] in int8_init_names:
+            cast_out_to_in[node.output[0]] = node.input[0]
+        elif node.op_type == "Mul" and node.input and node.input[0] in cast_out_to_in:
+            dequant_out_to_int8[node.output[0]] = cast_out_to_in[node.input[0]]
+    dec_int8_leaks = [
+        (node.name, inp)
+        for node in int8_proto.graph.node
+        if "/dec/" in f"/{node.name.lstrip('/')}"
+        for inp in node.input
+        if inp in int8_init_names or inp in dequant_out_to_int8
+    ]
+    assert not dec_int8_leaks, f"Vocoder nodes unexpectedly consumed INT8 weights: {dec_int8_leaks}"
+    assert int8_init_names, "Expected non-vocoder encoder/flow weights to be INT8 quantized"
+
 
 def test_export_model_dir_writes_flat_bundle_and_validates_speakers(tmp_path: Path) -> None:
     torch.manual_seed(29)

@@ -345,3 +345,51 @@ assert not loaded, f"Forbidden modules loaded during training: {loaded}"
         check=False,
     )
     assert proc.returncode == 0, f"Subprocess failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+
+
+def test_clean_phase_invariant_losses_magnitude_mrd_hinge_and_ola() -> None:
+    """Verify speech24k Mel, log1p magnitude MRD, Hinge GAN, and Vocos STFT-OLA loss."""
+    from kbertvits.model.loss import (
+        discriminator_hinge_loss,
+        generator_hinge_loss,
+        make_mel_loss,
+        stft_ola_consistency_loss,
+    )
+    from kbertvits.model.vocos import VocosDecoder, VocosDecoderConfig
+
+    torch.manual_seed(7)
+    mel_s24 = make_mel_loss(sample_rate=24000, preset="speech24k")
+    assert len(mel_s24.mel_transforms) == 3
+    for m in mel_s24.mel_transforms:
+        assert int((m.mel_basis.sum(dim=-1) == 0).sum().item()) == 0
+
+    mel_v100 = make_mel_loss(sample_rate=24000, preset="vocos100")
+    assert len(mel_v100.mel_transforms) == 1
+
+    disc = Discriminator(periods=(2, 3, 5), fft_sizes=(512, 1024), mrd_mode="magnitude").train()
+    assert disc.num_mpd == 3 and disc.num_mrd == 2
+    weights = [1.0] * disc.num_mpd + [0.1] * disc.num_mrd
+
+    y_real = torch.randn(2, 1, 16 * 256) * 0.2
+    vocos = VocosDecoder(
+        VocosDecoderConfig(latent_dim=16, dim=32, intermediate_dim=96, num_layers=1)
+    ).train()
+    vocos.head._track_stft = True
+    z = torch.randn(2, 16, 16, requires_grad=True)
+    y_hat = vocos(z)
+    spec_ri = vocos.head.pop_last_stft_ri()
+    assert spec_ri is not None and vocos.head.pop_last_stft_ri() is None
+
+    y_dr, y_dg, fmap_r, fmap_g = disc(y_real, y_hat)
+    loss_d, _, _ = discriminator_hinge_loss(y_dr, y_dg, weights=weights)
+    loss_g, _ = generator_hinge_loss(y_dg, weights=weights)
+    loss_fm = feature_loss(fmap_r, fmap_g, weights=weights, normalize_per_disc=True)
+    loss_mel = mel_s24(y_real, y_hat)
+    loss_ola = stft_ola_consistency_loss(y_hat, spec_ri, n_fft=1024, hop_length=256)
+
+    for val in (loss_d, loss_g, loss_fm, loss_mel, loss_ola):
+        assert torch.isfinite(val) and val.item() >= 0.0
+
+    (loss_g + loss_fm + loss_mel + loss_ola).backward()
+    assert z.grad is not None and torch.isfinite(z.grad).all()
+    assert float(z.grad.abs().max().item()) > 0.0

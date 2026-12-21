@@ -27,10 +27,14 @@ class Discriminator(nn.Module):
         self,
         periods: tuple[int, ...] = (2, 3, 5, 7, 11, 17, 23, 37),
         fft_sizes: tuple[int, ...] = (2048, 1024, 512),
+        mrd_mode: str = "complex",
     ) -> None:
         super().__init__()
+        self.num_mpd = len(periods)
+        self.num_mrd = len(fft_sizes)
+        self.mrd_mode = mrd_mode
         self.mpd = MultiPeriodDiscriminator(periods=periods)
-        self.mrd = MultiResolutionDiscriminator(fft_sizes=fft_sizes)
+        self.mrd = MultiResolutionDiscriminator(fft_sizes=fft_sizes, mode=mrd_mode)
 
     def forward(
         self, y: Tensor, y_hat: Tensor
@@ -116,12 +120,28 @@ class DiscriminatorP(nn.Module):
 
 
 class MultiResolutionDiscriminator(nn.Module):
-    """Stack of multi-resolution sub-band complex-STFT discriminators."""
+    """Stack of multi-resolution sub-band STFT discriminators."""
 
-    def __init__(self, fft_sizes: tuple[int, ...] = (2048, 1024, 512)) -> None:
+    def __init__(
+        self,
+        fft_sizes: tuple[int, ...] = (2048, 1024, 512),
+        mode: str = "complex",
+    ) -> None:
         super().__init__()
+        bands: tuple[tuple[float, float], ...] | None = (
+            ((0.0, 0.1), (0.1, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.0))
+            if mode == "magnitude"
+            else None
+        )
         self.discriminators = nn.ModuleList(
-            [DiscriminatorR(window_length=w) for w in fft_sizes]
+            [
+                DiscriminatorR(
+                    window_length=w,
+                    mode=mode,
+                    **({"bands": bands} if bands is not None else {}),
+                )
+                for w in fft_sizes
+            ]
         )
 
     def forward(
@@ -142,7 +162,12 @@ class MultiResolutionDiscriminator(nn.Module):
 
 
 class DiscriminatorR(nn.Module):
-    """Sub-band complex STFT discriminator implemented purely with ``torch.stft``."""
+    """Sub-band STFT discriminator implemented purely with ``torch.stft``.
+
+    Supports ``mode="complex"`` (legacy 2-channel raw ``[Re, Im]``) and
+    ``mode="magnitude"`` (phase-invariant 1-channel ``log1p(10 * |STFT|)``
+    for magnitude-input VITS/Vocos models).
+    """
 
     def __init__(
         self,
@@ -156,8 +181,12 @@ class DiscriminatorR(nn.Module):
             (0.6, 0.8),
             (0.8, 1.0),
         ),
+        mode: str = "complex",
     ) -> None:
         super().__init__()
+        if mode not in ("complex", "magnitude"):
+            raise ValueError(f"Unsupported MRD mode: {mode!r} (expected 'complex' or 'magnitude')")
+        self.mode = mode
         self.window_length = window_length
         self.hop_factor = hop_factor
         self.hop_length = max(1, int(window_length * hop_factor))
@@ -165,11 +194,12 @@ class DiscriminatorR(nn.Module):
 
         n_freqs = window_length // 2 + 1
         self.bands = [(int(b[0] * n_freqs), int(b[1] * n_freqs)) for b in bands]
+        in_channels = 1 if mode == "magnitude" else 2
 
         def _make_band_stack() -> nn.ModuleList:
             return nn.ModuleList(
                 [
-                    weight_norm(Conv2d(2, channels, (3, 9), (1, 1), padding=(1, 4))),
+                    weight_norm(Conv2d(in_channels, channels, (3, 9), (1, 1), padding=(1, 4))),
                     weight_norm(Conv2d(channels, channels, (3, 9), (1, 2), padding=(1, 4))),
                     weight_norm(Conv2d(channels, channels, (3, 9), (1, 2), padding=(1, 4))),
                     weight_norm(Conv2d(channels, channels, (3, 9), (1, 2), padding=(1, 4))),
@@ -200,8 +230,13 @@ class DiscriminatorR(nn.Module):
                 onesided=True,
                 return_complex=True,
             )
-            spec = torch.view_as_real(stft).to(dtype=x.dtype)
-        # (B, n_freqs, T_frames, 2) -> (B, 2, T_frames, n_freqs)
+            if self.mode == "magnitude":
+                mag = torch.sqrt(stft.real.square() + stft.imag.square() + 1e-7)
+                # Log-compress magnitude so upper bands and quiet syllable tails stay balanced.
+                spec = torch.log1p(mag * 10.0).unsqueeze(-1).to(dtype=x.dtype)
+            else:
+                spec = torch.view_as_real(stft).to(dtype=x.dtype)
+        # (B, n_freqs, T_frames, C) -> (B, C, T_frames, n_freqs)
         spec = spec.permute(0, 3, 2, 1)
         return [spec[..., start:end] for start, end in self.bands]
 

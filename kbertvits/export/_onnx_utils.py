@@ -208,6 +208,14 @@ def convert_onnx_to_int8_hybrid(
         return candidate
 
     prefix_tuple = tuple(exclude_prefixes)
+    scope_tokens = tuple(f"/{p.strip('./')}/" for p in prefix_tuple if p.strip("./"))
+    consumer_nodes: dict[str, list[str]] = {}
+    for node in graph.node:
+        node_label = f"/{node.name.lstrip('/')}" if node.name else ""
+        for inp in node.input:
+            if inp:
+                consumer_nodes.setdefault(inp, []).append(node_label)
+
     dequant_nodes: list[onnx.NodeProto] = []
     extra_inits: list[onnx.TensorProto] = []
 
@@ -223,9 +231,12 @@ def convert_onnx_to_int8_hybrid(
             continue
 
         orig_name = init.name
-        keep_fp16 = arr.ndim < 2 or any(
-            orig_name.startswith(p) or f".{p}" in orig_name for p in prefix_tuple
+        consumers = consumer_nodes.get(orig_name, ())
+        matches_name = any(orig_name.startswith(p) or f".{p}" in orig_name for p in prefix_tuple)
+        matches_consumer = any(
+            token in node_name for node_name in consumers for token in scope_tokens
         )
+        keep_fp16 = arr.ndim < 2 or matches_name or matches_consumer
 
         if keep_fp16:
             fp16_name = _unique_name(f"{orig_name}__fp16")
