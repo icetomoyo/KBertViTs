@@ -13,7 +13,7 @@
   <a href="https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk"><img alt="ModelScope 国内高速镜像" src="https://img.shields.io/badge/ModelScope-%E5%9B%BD%E5%86%85%E9%AB%98%E9%80%9F%E9%95%9C%E5%83%8F-624AFF?style=flat-square" /></a>
   <a href="LICENSE"><img alt="协议 MPL-2.0" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-MPL--2.0-166534?style=flat-square" /></a>
   <img alt="运行时 零 Python" src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-%E9%9B%B6%20Python%20(Node%20ESM)-171717?style=flat-square" />
-  <img alt="DirectML 31倍实时" src="https://img.shields.io/badge/DirectML-31%C3%97%20%E5%AE%9E%E6%97%B6-0062CC?style=flat-square" />
+  <img alt="跨平台实测速度" src="https://img.shields.io/badge/%E9%80%9F%E5%BA%A6-CPU%202.1%C3%97%20%C2%B7%20%E6%A0%B8%E6%98%BE%204%C3%97%20%C2%B7%20%E7%8B%AC%E6%98%BE%E6%9C%80%E9%AB%98%2035%C3%97-0062CC?style=flat-square" />
   <img alt="AI 原生 CLI + Skill" src="https://img.shields.io/badge/%E4%BA%A4%E4%BA%92-AI%20%E5%8E%9F%E7%94%9F%20CLI%20%2B%20Skill-9A5B13?style=flat-square" />
 </p>
 
@@ -34,10 +34,10 @@
 
 **KBertViTs**（`v3 / cfm_hift_v3`）是 **KodaX-AI** 推出的洁净室、可商用、桌面嵌入式**普通话 / 英语 / 中英混读（`zh-en`）**非自回归语音合成引擎（首发落地于 **KBot** 桌面助手）。引擎采用解耦的 **ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet** 架构，完整四音色 24 kHz 离线包仅 **`133.81 MiB`**（`int8-hybrid` 混合精度），通过纯 Node ESM 运行时 `@kbertvits/runtime` 直接嵌入 Electron / Node 应用——**零 Python、零 PyTorch、零 FFmpeg、零冗余 WebUI、零外部侧车进程**。
 
-| Windows DirectML 实测 | 纯 CPU 实测速度 | 离线包总大小 | 开源与商用合规 |
+| Windows DirectML 实测（`v0.1.1`） | 纯 CPU 实测（自适应 6 线程） | 离线包总大小 | 开源与商用合规 |
 |:---:|:---:|:---:|:---:|
-| **`0.032 RTF`（`31×`）** | **`0.471 RTF`（`2.1×`）** | **`133.81 MiB`** | **`MPL-2.0` · 100% 洁净** |
-| 6.02s 句稳态仅 `195 ms`（首包 `~60–120 ms`） | 8 线程 CPU（4 线程 `2.0×`，无独显流畅） | 比 `MOSS-TTS-Nano-INT8` **小 `2.8×`** | 零 GPL/AGPL · 零 NC/SA · 零 FFmpeg |
+| **`4.0× – 35×` 实时** | **`2.1× – 2.8×` 实时** | **`133.81 MiB`** | **`MPL-2.0` · 100% 洁净** |
+| RTX 5080 `~170 ms`（最高 `35×`）· Intel 核显 `~1.5 s`（`4.0×`） | Win `2.1×` · M2 Max `2.6×` · Linux `2.8×`（无独显） | 比 `MOSS-TTS-Nano-INT8` **小 `2.8×`** | 零 GPL/AGPL · 零 NC/SA · 零 FFmpeg |
 
 ---
 
@@ -57,36 +57,44 @@
 
 | 引擎 / 模型 | 架构范式 | 参数规模 | 离线权重体积 | 运行时与依赖 | 桌面端速度 / 硬件门槛 | 开源协议 |
 |---|---|---:|---:|---|---|---|
-| **`KBertViTs v3`** *（本方案）* | **非自回归**（ModernBERT + 10-Step OT-CFM + HiFTNet） | **`109.9M`** | **`133.81 MiB`**（`1×`） | **进程内纯 Node ESM**（`onnxruntime-node`，**零 Python / 零侧车 / 零 FFmpeg**） | **DirectML `0.032 RTF`（`31×`，`195 ms`）** · **纯 CPU 8T `0.471 RTF`（`2.1×`）** · 自动三级降级 | **`MPL-2.0`** *（+ MIT/Apache）* |
+| **`KBertViTs v3`** *（本方案）* | **非自回归**（ModernBERT + 10-Step OT-CFM + HiFTNet） | **`109.9M`** | **`133.81 MiB`**（`1×`） | **进程内纯 Node ESM**（`onnxruntime-node`，**零 Python / 零侧车 / 零 FFmpeg**） | **纯 CPU 6T `2.1×–2.8×`**（Win / M2 Max / Linux）· **Intel 核显 `4.0×`** · **RTX 5080 DML 最高 `35×`（`~170 ms`）** | **`MPL-2.0`** *（+ MIT/Apache）* |
 | **`MOSS-TTS-Nano-INT8`** | **自回归**（12L Global + Local VQ） | `~100M` *（不含 Codec）* | `375.93 MiB`（**`2.8×`**） | Node ONNX（`onnxruntime-node`，自回归 KV-Cache 仅 CPU） | 同机 CPU 4T **`5.42 s` 均值**（慢 `1.55×`）· 自回归拖尾时长 `+45%` | `Apache-2.0` |
 | **`Qwen3-TTS-0.6B-CustomVoice`（`Q8_0`）** | **自回归**（0.6B LM + 12 Hz 语音编解码） | `~0.9B` *（0.6B LM + Codec）* | `1.59 GiB` GGUF + `~56 MiB` `audio.cpp`（**`12.6×`**） | 外部 C++ 侧车进程（`audio.cpp` HTTP 服务，Vulkan / CPU） | 需 Vulkan 独显或高核 CPU + 独立进程托管 | `Apache-2.0` |
 | **`Fun-CosyVoice3-0.5B-2512`** | **自回归** LLM + 22L DiT Flow + HiFTNet | `~1.0B+` *（0.5B LLM + DiT + S3Tok + HiFT）* | `~3.4+ GB`（`llm 2.02G + flow 1.33G + hift 83M`）（**`~26×`**） | Python + PyTorch + CUDA（+ `torchaudio` / FFmpeg） | 面向服务端 / 独立 CUDA 显卡，不适合轻量化桌面内嵌 | `Apache-2.0` |
 
 > **为什么体积小 `26×` 还能保持 24 kHz 无颤音音质？** `KBertViTs v3` 直接复用 `Fun-CosyVoice3` 开源 Apache-2.0 的 **Causal HiFTNet** 声码器（`46.34 MiB` FP16 + F0 FP32），但把前方 `~3.3 GB` 的 PyTorch/CUDA LLM+DiT 替换成了仅 **`87 MiB`** 的 Per-Channel INT8 非自回归 `ModernBERT + 10-Step OT-CFM` 主干（PyTorch vs ORT Mel-L1 误差仅 `0.0235`，时长误差 `0.0` 帧）。
 
+### 跨平台真机实测对比（`v0.1.1`，5 句不同长度 `1.50 s – 6.14 s` 连续合成）
+
+以下全部为 `@kbertvits/runtime@0.1.1` 在真实硬件上启用 `provider: "auto"`、自适应线程与后台 `synth.warmup()` 后，连续合成 5 句不同长度中英文本（`1.50 s`～`6.14 s`）的端到端实测结果：
+
+| 平台与实测硬件 | 会话加载 | 后台预热 `warmup()` | 优化前（冷启动 / 换句长抖动） | 优化后（每句稳定耗时） | 最佳 RTF（`6.14 s` 长句） |
+|---|---:|---:|---|---|---|
+| **Windows · NVIDIA RTX 5080**（`DirectML dev 0`） | `1.81 s` *（原 2.47–4.62 s）* | `1.42 s` | `2,588 ms` 冷启动 / `~690 ms` 抖动 | **`169 – 176 ms`** *（零抖动，320 帧主桶）* | **`0.029`**（**`35×` 实时**） |
+| **Windows · Intel 核显**（`DirectML dev 1`） | `2.50 s` *（原 3.05 s）* | `7.60 s` | `15,633 ms` 冷启动 / `3.8–8.3 s` 抖动 | **`1,477 – 1,535 ms`** *（零抖动，320 帧主桶）* | **`0.250`**（**`4.0×` 实时**） |
+| **Linux aarch64**（Colima Docker 6 vCPU，`auto → CPU 6T`） | `721 ms` | `~110 ms` | `2,966 ms` *（4 线程）* | **`2,227 ms`** *（6.14 s 句）* | **`0.363`**（**`2.8×` 实时**） |
+| **macOS · Apple M2 Max**（`auto → CPU 6T`） | `662 ms` | `114 ms` | `3,080 ms` *（4T）* / `4,456 ms` *（8T）* | **`636 – 2,431 ms`** *（1.50–6.14 s 句）* | **`0.386`**（**`2.6×` 实时**） |
+| **Windows · Core Ultra 7 270K**（`CPU 6T`） | `1.38 s` | `109 ms` | `3,404 ms` *（4 线程）* | **`2,881 ms`** *（6.14 s 句）* | **`0.469`**（**`2.1×` 实时**） |
+
+> **口径透明说明（DirectML 320 帧分桶与 RTF 的关系）**：`v0.1.1` 在 DirectML 下将所有 `≤ 6.40 s` 分句统一补齐到预编译的 **`320` 帧主桶**再精确裁切 PCM，因此任意 `6.4 s` 内句子耗时几乎恒定（RTX 5080 `~170 ms`、Intel 核显 `~1.5 s`，彻底消除换句长重编译抖动）。对应 RTF 随句长线性变化：RTX 5080 上 `1.50 s` 短句约 **`8.9×`**、`6.14 s` 句最高 **`35×`**；Intel 核显上 `1.50 s` 短句约 **`1.0×`**、`6.14 s` 句最高 **`4.0×`**。
+
 <details>
-<summary><strong>展开完整同机 4 句 A/B 实测数据（`KBertViTs v3` vs `MOSS-TTS-Nano-INT8`）与稳态基准表</strong></summary>
+<summary><strong>展开同机 4 句 A/B 实测数据（`KBertViTs v3` vs `MOSS-TTS-Nano-INT8`）与内存占用</strong></summary>
 
 <br />
 
-### 同机 4 句 A/B 对决（`24 kHz` 离线 WAV，`onnxruntime-node`）
+### 同机 4 句 A/B 对决（`24 kHz` 离线 WAV，Core Ultra 7 270K + RTX 5080，`onnxruntime-node`）
 
-| 测试句 | `KBertViTs v3`（DirectML GPU） | `KBertViTs v3`（纯 CPU 4T） | `MOSS-TTS-Nano-INT8`（CPU 4T，自回归） | 耗时领先（DML / CPU） |
+| 测试句 | `KBertViTs v3`（RTX 5080 DML，`v0.1.1`） | `KBertViTs v3`（纯 CPU 4T） | `MOSS-TTS-Nano-INT8`（CPU 4T，自回归） | 耗时领先（5080 / CPU 4T） |
 |---|---:|---:|---:|---:|
-| **Case 1 · 中文自然助手播报**（33 字） | **`983 ms`**（时长 `5.74s`，RTF `0.171`） | **`3.27 s`**（时长 `5.74s`，RTF `0.570`） | `5.59 s`（时长 `9.04s`，RTF `0.619`） | **`5.7×`** / **`1.71×`** |
-| **Case 2 · 中英技术混读**（含 `PR review / API v3.0`） | **`798 ms`**（时长 `7.26s`，RTF `0.110`） | **`4.35 s`**（时长 `7.26s`，RTF `0.600`） | `5.82 s`（时长 `8.96s`，RTF `0.649`） | **`7.3×`** / **`1.34×`** |
-| **Case 3 · 中文温暖口语**（36 字） | **`689 ms`**（时长 `5.66s`，RTF `0.122`） | **`3.29 s`**（时长 `5.66s`，RTF `0.581`） | `5.57 s`（时长 `8.88s`，RTF `0.627`） | **`8.1×`** / **`1.69×`** |
-| **Case 4 · 英文技术播报**（14 词） | **`680 ms`**（时长 `5.22s`，RTF `0.130`） | **`3.03 s`**（时长 `5.22s`，RTF `0.581`） | `4.70 s`（时长 `7.84s`，RTF `0.600`） | **`6.9×`** / **`1.55×`** |
-| **4 句平均耗时 / 平均产出时长** | **`0.79 s`** / **`5.97 s`** | **`3.49 s`** / **`5.97 s`** | `5.42 s` / `8.68 s`（拖长 `+45%`） | **`6.9×`** / **`1.55×`** |
+| **Case 1 · 中文自然助手播报**（33 字） | **`204 ms`**（时长 `5.74s`，RTF `0.036`） | **`3.27 s`**（时长 `5.74s`，RTF `0.570`） | `5.59 s`（时长 `9.04s`，RTF `0.619`） | **`27.4×`** / **`1.71×`** |
+| **Case 2 · 中英技术混读**（`7.26s` → 落入 `512` 帧桶） | **`759 ms`**（时长 `7.26s`，RTF `0.105`） | **`4.35 s`**（时长 `7.26s`，RTF `0.600`） | `5.82 s`（时长 `8.96s`，RTF `0.649`） | **`7.7×`** / **`1.34×`** |
+| **Case 3 · 中文温暖口语**（36 字） | **`187 ms`**（时长 `5.66s`，RTF `0.033`） | **`3.29 s`**（时长 `5.66s`，RTF `0.581`） | `5.57 s`（时长 `8.88s`，RTF `0.627`） | **`29.8×`** / **`1.69×`** |
+| **Case 4 · 英文技术播报**（14 词） | **`189 ms`**（时长 `5.22s`，RTF `0.036`） | **`3.03 s`**（时长 `5.22s`，RTF `0.581`） | `4.70 s`（时长 `7.84s`，RTF `0.600`） | **`24.9×`** / **`1.55×`** |
+| **4 句平均耗时 / 平均产出时长** | **`335 ms`** / **`5.97 s`** | **`3.49 s`** / **`5.97 s`** | `5.42 s` / `8.68 s`（拖长 `+45%`） | **`16.2×`** / **`1.55×`** |
 | **离线模型包体积** | **`133.81 MiB`**（内置 4 音色） | **`133.81 MiB`**（内置 4 音色） | `375.93 MiB` | **体积小 `2.8×`** |
 
-### 稳态端侧性能实测（`node runtime/cli.mjs bench`，`6.02s` 中英混读句，`24 kHz`）
-
-| 推理后端 | 平均耗时 | P95 耗时 | RTF（实时倍率） | 峰值内存 RSS |
-|---|---:|---:|---:|---:|
-| **Windows DirectML（`dml`）** | **`195 ms`** | `225 ms` | **`0.032`**（**快于实时 `31.0×`**） | `808 MiB` |
-| **纯 CPU 8 线程（`cpu`）** | **`2.84 s`** | `3.39 s` | **`0.471`**（**快于实时 `2.1×`**） | `760 MiB` |
-| **纯 CPU 4 线程（`cpu`）** | **`3.05 s`** | `3.45 s` | **`0.507`**（**快于实时 `2.0×`**） | `757 MiB` |
+*Windows x64 峰值内存 RSS 实测（`node runtime/cli.mjs bench`）：纯 CPU（4T / 8T）约 **`757–760 MiB`**，DirectML 约 **`808 MiB`**。Case 2 为未分句的 `7.26 s` 整句，超过 `6.40 s`（`320` 帧）主桶并首次编译 `512` 帧桶；实际流式对话（`synthesizeStream`）按标点切分后几乎全部命中 `320` 帧主桶。*
 
 </details>
 
@@ -104,8 +112,8 @@
 | **`kbot_mio`** | 暖暖 · 温暖亲和女声 · 中 / 中英口语 | [kbot_mio_warm.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_mio_warm.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **`kbot_chen`** | 陈默 · 沉稳清晰男声 · 中 / 英播报 | [kbot_chen_en.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_chen_en.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **`kbot_su`** | 苏悦 · 活泼轻快女声 · 中 / 中英交互 | [kbot_su_lively.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_su_lively.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
-| **A/B · 中文助手播报** | `KBertViTs v3`（CPU `3.27s` / DML `983ms`）vs `MOSS-Nano`（`5.59s`） | [我方](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_moss_nano.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
-| **A/B · 中英技术混读** | `KBertViTs v3`（CPU `4.35s` / DML `798ms`）vs `MOSS-Nano`（`5.82s`） | [我方](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_moss_nano.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
+| **A/B · 中文助手播报** | `KBertViTs v3`（CPU 4T `3.27s` / 5080 DML `204ms`）vs `MOSS-Nano`（`5.59s`） | [我方](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_moss_nano.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
+| **A/B · 中英技术混读** | `KBertViTs v3`（CPU 4T `4.35s` / 5080 DML `759ms`）vs `MOSS-Nano`（`5.82s`） | [我方](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_moss_nano.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 
 ---
 
@@ -243,7 +251,7 @@ python -m kbertvits.export \
 
 - **音色定制采用「单卡微调」，而非推理期 Zero-Shot 克隆**：`v3` 刻意使用静态 512 维音色向量表（`speakers.json`），以换取 `133.81 MiB` 极小体积、CPU/DirectML 高速推理，并天然规避端侧未授权声音克隆滥用风险。需要定制新音色时，直接走上方 4 步微调管线即可。
 - **语种范围**：当前聚焦**中文普通话（`zh`）、英语（`en`）与中英混读（`zh-en`）**，刻意未在桌面运行时引入重型日韩 G2P 外部依赖。
-- **Windows DirectML 首次编译预热**：自 `v0.1.1` 起，`@kbertvits/runtime` 已采用 DirectML 混合 CPU 前端 + `320` 帧（`6.40s`）主桶 Mel Bucketing，启动时后台调用一次 `synth.warmup()` 即可预编译主桶 GPU shader，消除换句长重编译抖动，首句即可直达稳态 **`~195 ms`**（`31×` 实时）。
+- **Windows DirectML 首次编译预热与显卡分层**：自 `v0.1.1` 起，`@kbertvits/runtime` 已采用 DirectML 混合 CPU 前端 + `320` 帧（`6.40s`）主桶 Mel Bucketing，启动时后台调用一次 `synth.warmup()`（RTX 5080 约 `1.4 s`，Intel 核显约 `7.6 s`）即可预编译主桶 GPU shader，消除换句长重编译抖动，使每句 `≤6.4s` 合成稳定在 **RTX 5080 `169–176 ms`**（`6.14s` 句最高 `35×` 实时）或 **Intel 核显 `1,477–1,535 ms`**（最高 `4.0×` 实时）。需注意短句同样运行在固定 `320` 帧主桶耗时上，不会随字数减少而线性缩短。
 
 ---
 

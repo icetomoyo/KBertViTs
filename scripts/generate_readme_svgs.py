@@ -85,10 +85,10 @@ def render_hero(t: dict[str, str], lang: str) -> str:
         if zh
         else "133.81 MiB int8-hybrid ONNX bundle (2.8× smaller than MOSS-Nano) · 4 voices."
     )
-    kpi1_l = "DirectML 实时倍率" if zh else "DirectML Real-Time"
-    kpi1_s = "RTF 0.032 · 195 ms"
-    kpi2_l = "纯 CPU 8 线程实时" if zh else "Pure CPU 8-Thread"
-    kpi2_s = "RTF 0.471 · 无独显" if zh else "RTF 0.471 · No GPU"
+    kpi1_l = "DirectML GPU 加速" if zh else "DirectML GPU Speed"
+    kpi1_s = "核显 4× · 5080 最高 35×" if zh else "iGPU 4× · 5080 ≤35×"
+    kpi2_l = "纯 CPU 自适应 6 线程" if zh else "Pure CPU (6T Auto)"
+    kpi2_s = "Win 2.1× · M2 Max 2.6×" if zh else "Win 2.1× · M2 2.6×"
     kpi3_l = "MiB 全离线 ONNX 包" if zh else "MiB Offline ONNX"
     kpi3_s = "比 MOSS-Nano 小 2.8×" if zh else "2.8× smaller vs MOSS"
 
@@ -109,7 +109,7 @@ def render_hero(t: dict[str, str], lang: str) -> str:
         if zh
         else "24 kHz Causal HiFTNet · PCM16"
     )
-    hift_r = "首包 ~60–120 ms" if zh else "1st clause ~60–120 ms"
+    hift_r = "5080 ~170ms · 零抖动" if zh else "5080 ~170ms · 0 jitter"
     hift_sub = (
         "hop=480 · 24000 Hz · Dur Δ 0.0 帧 · 零 GAN 崩溃"
         if zh
@@ -159,19 +159,19 @@ def render_hero(t: dict[str, str], lang: str) -> str:
 
     <line x1="0" y1="238" x2="484" y2="238" stroke="{t['stroke']}" stroke-width="1"/>
     <g transform="translate(0, 266)">
-      <text x="0" y="0" font-family="{FONT_MONO}" font-size="24" font-weight="600" fill="{t['accent']}">31×</text>
+      <text x="0" y="0" font-family="{FONT_MONO}" font-size="22" font-weight="600" fill="{t['accent']}">4–35×</text>
       <text x="0" y="22" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{t['ink2']}">{kpi1_l}</text>
       <text x="0" y="40" font-family="{FONT_MONO}" font-size="11.5" font-weight="500" fill="{t['ink3']}">{kpi1_s}</text>
     </g>
-    <line x1="162" y1="248" x2="162" y2="310" stroke="{t['stroke']}" stroke-width="1"/>
-    <g transform="translate(178, 266)">
-      <text x="0" y="0" font-family="{FONT_MONO}" font-size="24" font-weight="600" fill="{t['ink1']}">2.1×</text>
+    <line x1="166" y1="248" x2="166" y2="310" stroke="{t['stroke']}" stroke-width="1"/>
+    <g transform="translate(180, 266)">
+      <text x="0" y="0" font-family="{FONT_MONO}" font-size="22" font-weight="600" fill="{t['ink1']}">2.1–2.8×</text>
       <text x="0" y="22" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{t['ink2']}">{kpi2_l}</text>
       <text x="0" y="40" font-family="{FONT_MONO}" font-size="11.5" font-weight="500" fill="{t['ink3']}">{kpi2_s}</text>
     </g>
-    <line x1="334" y1="248" x2="334" y2="310" stroke="{t['stroke']}" stroke-width="1"/>
-    <g transform="translate(350, 266)">
-      <text x="0" y="0" font-family="{FONT_MONO}" font-size="24" font-weight="600" fill="{t['success']}">133.8</text>
+    <line x1="342" y1="248" x2="342" y2="310" stroke="{t['stroke']}" stroke-width="1"/>
+    <g transform="translate(356, 266)">
+      <text x="0" y="0" font-family="{FONT_MONO}" font-size="22" font-weight="600" fill="{t['success']}">133.8</text>
       <text x="0" y="22" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{t['ink2']}">{kpi3_l}</text>
       <text x="0" y="40" font-family="{FONT_MONO}" font-size="11.5" font-weight="500" fill="{t['ink3']}">{kpi3_s}</text>
     </g>
@@ -231,12 +231,12 @@ def render_benchmarks(t: dict[str, str], lang: str) -> str:
     f_qwen_out = "1.65 GiB (12.6×)"
     f_cosy = "Fun-CosyVoice3-0.5B (PyTorch) — ~3.4+ GB (~26×)"
 
-    sec2 = "2. 同机 4 句平均耗时对比（4 线程 CPU vs DirectML）" if zh else "2. Same-Machine 4-Prompt Latency (4T CPU vs DML)"
-    sec2_badge = "DML 快 6.9× · CPU 快 1.55×" if zh else "6.9× DML · 1.55× CPU"
-    s2_dml = "KBertViTs v3 · DirectML GPU"
-    s2_dml_v = "0.79 s 均值 · 稳态 195 ms (31× RT)" if zh else "0.79 s avg · 195 ms steady (31× RT)"
+    sec2 = "2. 同机 4 句平均耗时对比（Core Ultra 7 / RTX 5080）" if zh else "2. Same-Machine 4-Prompt Latency (Ultra 7 / RTX 5080)"
+    sec2_badge = "5080 快 16× · CPU 快 1.55×" if zh else "16× 5080 · 1.55× CPU"
+    s2_dml = "KBertViTs v3 · DirectML (RTX 5080)"
+    s2_dml_v = "0.34 s 均值 · ≤6.4s 桶 ~170 ms (最高 35×)" if zh else "0.34 s avg · ≤6.4s ~170 ms (≤35×)"
     s2_cpu = "KBertViTs v3 · 纯 CPU 4 线程" if zh else "KBertViTs v3 · Pure CPU 4T"
-    s2_cpu_v = "3.49 s 均值 (RTF 0.58 · 8T 2.1× RT)" if zh else "3.49 s avg (RTF 0.58 · 8T 2.1× RT)"
+    s2_cpu_v = "3.49 s 均值 (6T 2.1× · M2 Max 2.6×)" if zh else "3.49 s avg (6T 2.1× · M2 2.6×)"
     s2_moss = "MOSS-TTS-Nano-INT8 · CPU 4 线程 (AR)" if zh else "MOSS-TTS-Nano-INT8 · CPU 4T (AR)"
     s2_moss_v = "5.42 s 均值 (RTF 0.62 · 仅 CPU)" if zh else "5.42 s avg (RTF 0.62 · CPU only)"
 
@@ -256,14 +256,14 @@ def render_benchmarks(t: dict[str, str], lang: str) -> str:
         else "PyTorch vs ORT Parity: Mel-L1 0.0235 · Dur Δ 0.0f"
     )
     rss_txt = (
-        "桌面峰值内存：CPU 757–760 MiB · DirectML 808 MiB"
+        "跨平台 6T CPU：Win 2.1× · M2 Max 2.6× · Linux 2.8×"
         if zh
-        else "Desktop Peak RSS: CPU 757–760 MiB · DirectML 808 MiB"
+        else "Cross-Platform 6T CPU: Win 2.1× · M2 2.6× · Linux 2.8×"
     )
     first_txt = (
-        "流式首包延迟：DirectML ~60–120 ms · 纯 CPU ~0.5–0.8 s"
+        "DirectML 320f 桶：5080 ~170ms(35×) · 核显 ~1.5s(4×)"
         if zh
-        else "First-Clause Stream: DML ~60–120 ms · CPU ~0.5–0.8 s"
+        else "DML 320f Bucket: 5080 ~170ms(35×) · iGPU ~1.5s(4×)"
     )
     stack_txt = (
         "运行形态：进程内纯 Node ESM · 零 Python · 零侧车 exe"
@@ -313,11 +313,11 @@ def render_benchmarks(t: dict[str, str], lang: str) -> str:
       <rect x="342" y="0" width="186" height="20" rx="4" fill="{t['accent_soft']}"/>
       <text x="435" y="14" text-anchor="middle" font-family="{FONT_MONO}" font-size="11" font-weight="600" fill="{t['accent']}">{sec2_badge}</text>
 
-      <!-- DirectML: 0.79 / 6.0 * 528 = 70 -->
+      <!-- DirectML RTX 5080 v0.1.1: 0.335 / 6.0 * 528 = 30 -->
       <text x="0" y="38" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{t['ink1']}">{s2_dml}</text>
       <text x="528" y="38" text-anchor="end" font-family="{FONT_MONO}" font-size="11.5" font-weight="600" fill="{t['accent']}">{s2_dml_v}</text>
       <rect x="0" y="44" width="528" height="14" rx="3" fill="{t['track']}"/>
-      <rect x="0" y="44" width="70" height="14" rx="3" fill="{t['accent']}"/>
+      <rect x="0" y="44" width="30" height="14" rx="3" fill="{t['accent']}"/>
 
       <!-- CPU 4T: 3.49 / 6.0 * 528 = 307 -->
       <text x="0" y="76" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{t['ink1']}">{s2_cpu}</text>

@@ -150,15 +150,17 @@ export async function disposeTts() {
 - **方式 A（推荐，本地包依赖）**：在 KBot `package.json` 引入 `"@kbertvits/runtime": "file:../../KodaX-Voice/KBertViTs/runtime"`（或将 `KBertViTs/runtime/` 打成内部 `.tgz` vendor 到 KBot）。
 - 宿主已具备 `onnxruntime-node` 与 `pinyin-pro`，仅需确保新增 `cmu-pronouncing-dictionary@3.0.0`（BSD-2-Clause，纯 JSON 英文词典）。
 
-### 2.4 实测端侧性能参考（24 kHz，6.02s 中英混读句）
+### 2.4 跨平台实测端侧性能参考（`v0.1.1`，5 句不同长度 `1.50 s – 6.14 s` 连续合成）
 
-| 后端 | 平均耗时 | P95 耗时 | RTF | 峰值 RSS |
-| :--- | ---: | ---: | ---: | ---: |
-| Windows DirectML (`provider: "dml"`) | `195 ms` | `225 ms` | **`0.032`**（快于实时 31×） | `808 MiB` |
-| 纯 CPU 8 线程 (`provider: "cpu", intraOpNumThreads: 8`) | `2.84 s` | `3.39 s` | **`0.471`**（快于实时 2.1×） | `760 MiB` |
-| 纯 CPU 4 线程 (`provider: "cpu", intraOpNumThreads: 4`) | `3.05 s` | `3.45 s` | **`0.507`**（快于实时 2.0×） | `757 MiB` |
+| 平台与硬件 | 加载耗时 | 后台 `warmup()` | 优化前（冷启动 / 换句长） | 优化后（每句稳定耗时） | 最佳 RTF（`6.14 s` 句） |
+| :--- | ---: | ---: | :--- | :--- | :--- |
+| Windows · NVIDIA RTX 5080 (`DirectML dev 0`) | `1.81 s` | `1.42 s` | `2,588 ms` / `~690 ms` 抖动 | **`169–176 ms`**（320 帧桶零抖动） | **`0.029`**（最高 `35×`） |
+| Windows · Intel 核显 (`DirectML dev 1`) | `2.50 s` | `7.60 s` | `15,633 ms` / `3.8–8.3 s` | **`1,477–1,535 ms`**（320 帧桶零抖动） | **`0.250`**（最高 `4.0×`） |
+| Linux aarch64 (Colima Docker 6 vCPU, `auto → CPU 6T`) | `721 ms` | `~110 ms` | `2,966 ms`（4T） | **`2,227 ms`**（6.14 s 句） | **`0.363`**（`2.8×`） |
+| macOS · Apple M2 Max (`auto → CPU 6T`) | `662 ms` | `114 ms` | `3,080 ms`（4T）/ `4,456 ms`（8T） | **`636–2,431 ms`**（1.50–6.14 s） | **`0.386`**（`2.6×`） |
+| Windows · Core Ultra 7 270K (`CPU 6T`) | `1.38 s` | `109 ms` | `3,404 ms`（4T） | **`2,881 ms`**（6.14 s 句） | **`0.469`**（`2.1×`） |
 
-> **首字延迟提示**：流式模式下第一句通常为 1.0–1.8s 短句，DirectML 首包延迟仅 **~60–120 ms**，无独显纯 CPU 首包约 **~0.5–0.8 s**，播放第一句同时后台合成第二句可实现无卡顿连续对话。
+> **首句延迟与内存提示**：Windows x64 峰值内存 RSS 为 CPU `757–760 MiB`、DirectML `808 MiB`。在 DirectML `320` 帧主桶下，无论 `1.5 s` 短句还是 `6.14 s` 长句均恒定耗时（RTX 5080 `~170 ms`、Intel 核显 `~1.5 s`）；在纯 CPU 下短句随字数线性缩短（如 Apple M2 Max `1.5 s` 首句仅 `~636 ms`），播放第一句同时后台合成第二句可实现无卡顿连续对话。
 
 ---
 

@@ -36,19 +36,19 @@
 
     <!-- Block 2: Same-Machine Latency -->
     <g transform="translate(0, 210)">
-      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#383838">2. Same-Machine 4-Prompt Latency (4T CPU vs DML)</text>
+      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#383838">2. Same-Machine 4-Prompt Latency (Ultra 7 / RTX 5080)</text>
       <rect x="342" y="0" width="186" height="20" rx="4" fill="rgba(0, 98, 204, 0.09)"/>
-      <text x="435" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#0062CC">6.9× DML · 1.55× CPU</text>
+      <text x="435" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#0062CC">16× 5080 · 1.55× CPU</text>
 
-      <!-- DirectML: 0.79 / 6.0 * 528 = 70 -->
-      <text x="0" y="38" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3 · DirectML GPU</text>
-      <text x="528" y="38" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#0062CC">0.79 s avg · 195 ms steady (31× RT)</text>
+      <!-- DirectML RTX 5080 v0.1.1: 0.335 / 6.0 * 528 = 30 -->
+      <text x="0" y="38" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3 · DirectML (RTX 5080)</text>
+      <text x="528" y="38" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#0062CC">0.34 s avg · ≤6.4s ~170 ms (≤35×)</text>
       <rect x="0" y="44" width="528" height="14" rx="3" fill="#E4E4E7"/>
-      <rect x="0" y="44" width="70" height="14" rx="3" fill="#0062CC"/>
+      <rect x="0" y="44" width="30" height="14" rx="3" fill="#0062CC"/>
 
       <!-- CPU 4T: 3.49 / 6.0 * 528 = 307 -->
       <text x="0" y="76" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3 · Pure CPU 4T</text>
-      <text x="528" y="76" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#383838">3.49 s avg (RTF 0.58 · 8T 2.1× RT)</text>
+      <text x="528" y="76" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#383838">3.49 s avg (6T 2.1× · M2 2.6×)</text>
       <rect x="0" y="82" width="528" height="14" rx="3" fill="#E4E4E7"/>
       <rect x="0" y="82" width="307" height="14" rx="3" fill="#171717" opacity="0.88"/>
 
@@ -109,10 +109,10 @@
       <text x="12" y="22" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#171717">PyTorch vs ORT Parity: Mel-L1 0.0235 · Dur Δ 0.0f</text>
 
       <rect x="0" y="46" width="408" height="36" rx="6" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
-      <text x="12" y="68" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#383838">First-Clause Stream: DML ~60–120 ms · CPU ~0.5–0.8 s</text>
+      <text x="12" y="68" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#383838">DML 320f Bucket: 5080 ~170ms(35×) · iGPU ~1.5s(4×)</text>
 
       <rect x="0" y="92" width="408" height="36" rx="6" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
-      <text x="12" y="114" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#383838">Desktop Peak RSS: CPU 757–760 MiB · DirectML 808 MiB</text>
+      <text x="12" y="114" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#383838">Cross-Platform 6T CPU: Win 2.1× · M2 2.6× · Linux 2.8×</text>
 
       <rect x="0" y="138" width="408" height="36" rx="6" fill="rgba(22, 101, 52, 0.09)" stroke="#166534" stroke-width="1"/>
       <text x="12" y="160" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#166534">Runtime: In-process Node ESM · 0 Python · 0 Sidecar</text>
