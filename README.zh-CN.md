@@ -162,8 +162,8 @@ const synth = await createSynthesizer({
   modelDir: './kbertvits-v3-4spk',
   provider: 'auto',  // Win: 独显->核显->CPU | Linux: CUDA->CPU | macOS: CPU
   // deviceId: 1,    // 可选：双显卡本独显索引（Electron 可通过 app.getGPUInfo('basic') 获取）
-  intraOpNumThreads: 4,
 });
+await synth.warmup({ voice: 'kbot_lin' }); // 可选：启动时预编译 DirectML 320 帧主桶，首句零冷启动编译
 
 const controller = new AbortController(); // 用户打断时调用 controller.abort()
 try {
@@ -243,7 +243,7 @@ python -m kbertvits.export \
 
 - **音色定制采用「单卡微调」，而非推理期 Zero-Shot 克隆**：`v3` 刻意使用静态 512 维音色向量表（`speakers.json`），以换取 `133.81 MiB` 极小体积、CPU/DirectML 高速推理，并天然规避端侧未授权声音克隆滥用风险。需要定制新音色时，直接走上方 4 步微调管线即可。
 - **语种范围**：当前聚焦**中文普通话（`zh`）、英语（`en`）与中英混读（`zh-en`）**，刻意未在桌面运行时引入重型日韩 G2P 外部依赖。
-- **Windows DirectML 首次编译预热**：DirectML 在前几次遇到新句长时会做内核编译（约 `0.7–1.0 s`），预热进入稳态后 6 秒长句耗时仅 **`~195 ms`**（`31×` 实时）。
+- **Windows DirectML 首次编译预热**：自 `v0.1.1` 起，`@kbertvits/runtime` 已采用 DirectML 混合 CPU 前端 + `320` 帧（`6.40s`）主桶 Mel Bucketing，启动时后台调用一次 `synth.warmup()` 即可预编译主桶 GPU shader，消除换句长重编译抖动，首句即可直达稳态 **`~195 ms`**（`31×` 实时）。
 
 ---
 

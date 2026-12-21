@@ -163,8 +163,8 @@ const synth = await createSynthesizer({
   modelDir: './kbertvits-v3-4spk',
   provider: 'auto',  // Win: dml(deviceId)->dml->cpu | Linux: cuda->cpu | macOS: cpu
   // deviceId: 1,    // Optional: discrete GPU index (e.g. via Electron app.getGPUInfo('basic'))
-  intraOpNumThreads: 4,
 });
+await synth.warmup({ voice: 'kbot_lin' }); // Optional: pre-compile 320-frame DirectML bucket once on startup
 
 const controller = new AbortController(); // call controller.abort() on user barge-in
 try {
@@ -244,7 +244,7 @@ python -m kbertvits.export \
 
 - **Voice customization is single-GPU fine-tuning, not inference-time zero-shot cloning**: `v3` intentionally uses a static 512-d speaker embedding table (`speakers.json`) to stay `133.81 MiB`, fast on CPU/DirectML, and resilient against unauthorized voice-cloning misuse. To add a new voice, run the 4-step `prepare-voice` → `train-cfm` workflow above.
 - **Languages**: Currently focused on **Mandarin (`zh`), English (`en`), and ZH-EN code-switching**. Japanese/Korean G2P dependencies are deliberately excluded from the lightweight desktop runtime.
-- **Windows DirectML first-run warmup**: DirectML compiles dynamic-shape kernels on the first few unique lengths (`~0.7–1.0s`), then drops to **`~195 ms`** steady-state (`31×` real-time).
+- **Windows DirectML cold start**: Since `v0.1.1`, `@kbertvits/runtime` runs the lightweight frontend on CPU and buckets DirectML acoustic/vocoder shapes to `320` frames (`6.40s`, covering ~99% of clauses). Calling `await synth.warmup()` once at app startup eliminates per-length shader recompilation so even the first utterance hits **`~195 ms`** steady-state (`31×` real-time).
 
 ---
 

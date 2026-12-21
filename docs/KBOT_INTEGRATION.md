@@ -83,13 +83,18 @@ let synth = await createSynthesizer({
   modelDir,
   provider: 'auto',     // 推荐默认：Win(独显→核显→CPU) / Linux(CUDA→CPU) / macOS(CPU)
   deviceId,             // 可选：主进程传入的独显索引，未传走系统默认适配器
-  intraOpNumThreads: 4, // 纯 CPU 推荐 4~8；避免全核心争抢
+  // intraOpNumThreads 省略时自适应：DML/CUDA 自动 2 线程，CPU 自动 clamp(2, 6, floor(cores/2))
   ort,
 });
+
+// 后台预热（推荐）：在 DirectML 下会提前编译 320 帧（6.40s）主桶 GPU shader，
+// 使首句真语音零冷编译直出；支持传 AbortSignal 随时取消
+void synth.warmup({ voice: 'kbot_lin' }).catch(() => {});
 
 // synth.listVoices() -> ['kbot_lin', 'kbot_mio', 'kbot_chen', 'kbot_su']
 // synth.provider     -> 'dml' | 'cuda' | 'coreml' | 'cpu'
 // synth.deviceId     -> 生效的 GPU 索引（CPU / CoreML 为 null）
+// synth.melBuckets   -> DirectML 默认 [320, 512]，CPU/其他后端为 null
 
 let firstInferVerified = false;
 

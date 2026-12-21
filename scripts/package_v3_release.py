@@ -100,7 +100,7 @@ tags:
   - real-time
 ---
 
-# KBertViTs v3 (`{repo_id}`, `cfm_hift_v3`)
+# KBertViTs v3 — 134 MB Real-Time Bilingual TTS (31× RT · 24 kHz)
 
 <p>
   <a href="https://github.com/icetomoyo/KBertViTs"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-icetomoyo%2FKBertViTs-171717?style=flat-square&logo=github" /></a>
@@ -112,9 +112,9 @@ tags:
 
 <img alt="KBertViTs v3 Overview" src="assets/hero-light.svg" width="100%" />
 
-**`{repo_id}`** is a commercial-safe, desktop-embeddable **Mandarin / English / Code-Switching (`zh-en`)** 24 kHz non-autoregressive TTS bundle (**ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**) in **`{total_mib:.2f} MiB`** (`int8-hybrid` ONNX) — built to run directly inside Electron / Node.js apps with **zero Python, zero PyTorch, zero FFmpeg, and zero external sidecar processes**.
+**`{repo_id}`** is a high-speed, lightweight, commercial-safe **Mandarin / English / Code-Switching (`zh-en`)** 24 kHz non-autoregressive TTS model (**ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**) packed into just **`{total_mib:.2f} MiB`** (`int8-hybrid` ONNX) — delivering **`31×` real-time on DirectML GPU** and **`2.1×` real-time on pure CPU** with direct Electron / Node.js embedding (no Python, PyTorch, or FFmpeg required).
 
-**`{repo_id}`** 是面向桌面 AI 助手（首发 **KBot**）的零 Python 中英双语离线语音合成模型包（`{total_mib:.2f} MiB` 混合精度 ONNX，Windows DirectML `31×` 实时 / 纯 CPU `2.1×` 实时，内置 4 个商用合规音色）。完整源码、AI 原生音色微调 CLI 与 Skill 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
+**`{repo_id}`** 是轻量高速、可商用的**中英双语 / 混读** 24 kHz 非自回归语音合成模型（完整包仅 `{total_mib:.2f} MiB`，Windows DirectML `31×` 实时 / 纯 CPU `2.1×` 实时，内置 4 个商用合规音色，支持纯 Node/Electron 进程内直接嵌入）。完整源码、AI 原生音色微调 CLI 与 Skill 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
 
 ---
 
@@ -185,8 +185,8 @@ import {{ createSynthesizer, encodeWavPcm16 }} from '@kbertvits/runtime';
 const synth = await createSynthesizer({{
   modelDir: './kbertvits-v3-4spk',
   provider: 'auto', // Win: dml(deviceId)->dml->cpu | Linux: cuda->cpu | macOS: cpu (explicit 'coreml' supported)
-  intraOpNumThreads: 4,
 }});
+await synth.warmup({{ voice: 'kbot_lin' }}); // pre-compile 320-frame DirectML bucket once on startup
 
 for await (const chunk of synth.synthesizeStream('你好，API v3.0 准备完毕。', {{ voice: 'kbot_lin' }})) {{
   playAudio(encodeWavPcm16(chunk.pcm, chunk.sampleRate));
@@ -253,7 +253,7 @@ tags:
   - 中英混读
 ---
 
-# KBertViTs v3 · 零 Python 中英桌面离线语音合成（`{repo_id}`）
+# KBertViTs v3 — 134 MB 极速中英语音合成（31× 实时 · 24 kHz）
 
 <p>
   <a href="https://github.com/icetomoyo/KBertViTs"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-icetomoyo%2FKBertViTs-171717?style=flat-square&logo=github" /></a>
@@ -265,7 +265,7 @@ tags:
 
 <img alt="KBertViTs v3 中文概览" src="assets/hero-zh-light.svg" width="100%" />
 
-**`{repo_id}`** 是 **KodaX-AI** 开源的洁净室、可商用、桌面嵌入式**普通话 / 英语 / 中英混读（`zh-en`）** 24 kHz 非自回归 TTS 模型包（**ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**），总大小仅 **`{total_mib:.2f} MiB`**（`int8-hybrid` 混合精度），通过纯 Node ESM 运行时（`@kbertvits/runtime`）直接嵌入 Electron / 桌面助手（首发 **KBot**）——**无需安装 Python、PyTorch 或 FFmpeg**。
+**`{repo_id}`** 是 **KodaX-AI** 开源的轻量高速、可商用**普通话 / 英语 / 中英混读（`zh-en`）** 24 kHz 非自回归语音合成模型（**ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**）：完整四音色离线包仅 **`{total_mib:.2f} MiB`**（`int8-hybrid`），Windows DirectML 实测快至 **`31×` 实时**（`195 ms`），无独显纯 CPU 依然保持 **`2.1×` 实时**，可通过 `@kbertvits/runtime` 直接嵌入 Electron / Node 桌面应用（首发 **KBot**），无需安装 Python、PyTorch 或 FFmpeg。
 
 完整源码、AI 原生单卡音色微调 CLI 与 `SKILL.md` 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
 
@@ -360,11 +360,11 @@ tags:
   - bilingual
 ---
 
-# KBertViTs v3 Fine-Tuning Base (`icetomoyo/kbertvits-v3-base`)
+# KBertViTs v3 Base — 133 MB Bilingual TTS Fine-Tuning Checkpoint
 
 Compact **FP16 EMA** PyTorch base checkpoint (`{base_mib:.2f} MiB`, `mel_mean`/`mel_std` kept in FP32, SHA-256 `{sha16}...`) stripped from KBertViTs v3 OT-CFM (`step 8000`, 8 bilingual ZH/EN speakers) for single-GPU custom voice fine-tuning.
 
-- **Inference ONNX Bundle (`133.81 MiB`, zero Python)**: [icetomoyo/kbertvits-v3-4spk](https://huggingface.co/icetomoyo/kbertvits-v3-4spk)
+- **Inference ONNX Bundle (`133.81 MiB`, `31×` DirectML / `2.1×` CPU)**: [HuggingFace: icetomoyo/kbertvits-v3-4spk](https://huggingface.co/icetomoyo/kbertvits-v3-4spk) · [ModelScope 国内镜像](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk)
 - **Source Code, AI-Native CLI &amp; Skill**: [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)
 
 ## 4-Step Single-GPU Voice Fine-Tuning

@@ -14,9 +14,11 @@ Agent CLI workflows.
   `tokenizer.json` (BPE / WordPiece) loader with character-offset `word2ph`
   feature pooling.
 - **Streaming ONNX Runtime synthesizer** (`src/synthesizer.mjs`): `createSynthesizer`,
-  `resolveProviderCandidates`, `synthesize`, and `synthesizeStream` over
-  `onnxruntime-node` (`auto | cpu | dml | cuda | coreml` with optional `deviceId`
-  and graceful multi-tier CPU fallback) plus `AbortSignal` step-level barge-in.
+  `resolveProviderCandidates`, `resolveDefaultIntraOpThreads`, `pickMelBucket`,
+  `warmup`, `synthesize`, and `synthesizeStream` over `onnxruntime-node`
+  (`auto | cpu | dml | cuda | coreml` with optional `deviceId`, DirectML hybrid
+  CPU frontend + 320-frame Mel bucketing, and graceful multi-tier CPU fallback)
+  plus `AbortSignal` step-level barge-in.
 - **Pure-JS WAV encoder** (`src/wav.mjs`): 44-byte RIFF/WAVE PCM16 mono encoder
   (`encodeWavPcm16`).
 - **Thin CLI** (`cli.mjs` / bin `kbertvits-rt`): `synth` and `bench` subcommands
@@ -32,7 +34,7 @@ Agent CLI workflows.
 | **Linux (`linux`)** | `cuda(deviceId)` / `cuda` → `cpu` | `cuda`, `cpu` | Uses CUDA EP when local CUDA/cuDNN runtime is installed; otherwise falls back silently to CPU. |
 | **macOS (`darwin`)** | `cpu` | `coreml` (experimental → `cpu`), `cpu` | Conservative CPU default avoids dynamic-shape CoreML compilation jitter until Apple Silicon benchmarks complete. |
 
-All failed candidate sessions are released cleanly before falling back. Inspect `synth.provider` (`"dml" | "cuda" | "coreml" | "cpu"`) and `synth.deviceId` (`number | null`).
+All failed candidate sessions are released cleanly before falling back. Inspect `synth.provider` (`"dml" | "cuda" | "coreml" | "cpu"`), `synth.deviceId` (`number | null`), and `synth.melBuckets` (`readonly number[] | null`). On Windows DirectML, `cfm_hift_v3` automatically keeps lightweight `modernbert` / `cfm_encoder` on CPU and pads `cfm_estimator` / `hift_vocoder` to fixed Mel buckets (`[320, 512]`, slicing exact PCM) so clauses share a single pre-compiled GPU graph; call `await synth.warmup({ voice, signal })` once after startup for zero cold-compile delay on the first utterance.
 
 ## Quick Usage
 
