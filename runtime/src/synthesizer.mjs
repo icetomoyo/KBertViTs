@@ -46,7 +46,7 @@ async function releaseSession(session) {
 
 async function createSessionsForProvider(
   ort,
-  { vitsPath, bertPath, provider, intraOpNumThreads },
+  { architecture, vitsPath, cfmEncoderPath, cfmEstimatorPath, hiftPath, bertPath, provider, intraOpNumThreads },
 ) {
   const sessionOptions = { executionProviders: [provider] };
   if (Number.isInteger(intraOpNumThreads) && intraOpNumThreads > 0) {
@@ -54,21 +54,78 @@ async function createSessionsForProvider(
   }
 
   let vitsSession = null;
+  let cfmEncoderSession = null;
+  let cfmEstimatorSession = null;
+  let hiftSession = null;
   let bertSession = null;
   try {
-    vitsSession = await ort.InferenceSession.create(vitsPath, sessionOptions);
+    if (architecture === "cfm_hift_v3") {
+      cfmEncoderSession = await ort.InferenceSession.create(cfmEncoderPath, sessionOptions);
+      cfmEstimatorSession = await ort.InferenceSession.create(cfmEstimatorPath, sessionOptions);
+      hiftSession = await ort.InferenceSession.create(hiftPath, sessionOptions);
+    } else {
+      vitsSession = await ort.InferenceSession.create(vitsPath, sessionOptions);
+    }
     if (bertPath) {
       bertSession = await ort.InferenceSession.create(bertPath, sessionOptions);
     }
-    return { vitsSession, bertSession, activeProvider: provider };
+    return {
+      vitsSession,
+      cfmEncoderSession,
+      cfmEstimatorSession,
+      hiftSession,
+      bertSession,
+      activeProvider: provider,
+    };
   } catch (err) {
     await releaseSession(bertSession);
+    await releaseSession(hiftSession);
+    await releaseSession(cfmEstimatorSession);
+    await releaseSession(cfmEncoderSession);
     await releaseSession(vitsSession);
     throw err;
   }
 }
 
+function makeRng(seed) {
+  if (seed === undefined || seed === null) {
+    return Math.random;
+  }
+  let state = (Number(seed) >>> 0) || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function fillGaussian(buf, rng, scale = 1.0) {
+  let i = 0;
+  while (i < buf.length) {
+    const u1 = Math.max(1e-7, rng());
+    const u2 = rng();
+    const mag = Math.sqrt(-2.0 * Math.log(u1)) * scale;
+    const theta = 2.0 * Math.PI * u2;
+    buf[i] = mag * Math.cos(theta);
+    if (i + 1 < buf.length) {
+      buf[i + 1] = mag * Math.sin(theta);
+    }
+    i += 2;
+  }
+}
+
+function fillUniform(buf, rng) {
+  for (let i = 0; i < buf.length; i += 1) {
+    buf[i] = rng();
+  }
+}
+
 function parseConfig(rawConfig, modelDir) {
+  const architecture =
+    typeof rawConfig?.architecture === "string" && rawConfig.architecture.trim()
+      ? rawConfig.architecture.trim()
+      : "vits_v2";
   const sampleRate = Number(rawConfig?.sample_rate);
   const hopLength = Number(rawConfig?.hop_length);
   const bertChannels = Number(rawConfig?.bert_channels);
@@ -91,13 +148,42 @@ function parseConfig(rawConfig, modelDir) {
     throw new Error(`Invalid n_vocab in ${join(modelDir, "config.json")}`);
   }
 
+  let nMels = Number(rawConfig?.n_mels ?? 80);
+  let melMean = null;
+  let melStd = null;
+  let cfmDefaults = null;
+  if (architecture === "cfm_hift_v3") {
+    if (!Number.isInteger(nMels) || nMels <= 0) {
+      throw new Error(`Invalid n_mels in ${join(modelDir, "config.json")}`);
+    }
+    if (!Array.isArray(rawConfig?.mel_mean) || rawConfig.mel_mean.length !== nMels) {
+      throw new Error(`Invalid mel_mean (expected ${nMels} floats) in ${join(modelDir, "config.json")}`);
+    }
+    if (!Array.isArray(rawConfig?.mel_std) || rawConfig.mel_std.length !== nMels) {
+      throw new Error(`Invalid mel_std (expected ${nMels} floats) in ${join(modelDir, "config.json")}`);
+    }
+    melMean = Float32Array.from(rawConfig.mel_mean, Number);
+    melStd = Float32Array.from(rawConfig.mel_std, Number);
+    const rawDef = rawConfig?.cfm_defaults ?? {};
+    cfmDefaults = Object.freeze({
+      n_steps: Number.isInteger(Number(rawDef.n_steps)) && Number(rawDef.n_steps) > 0 ? Number(rawDef.n_steps) : 10,
+      cfg_scale: Number.isFinite(Number(rawDef.cfg_scale)) ? Number(rawDef.cfg_scale) : 0.7,
+      temperature: Number.isFinite(Number(rawDef.temperature)) ? Number(rawDef.temperature) : 0.667,
+    });
+  }
+
   return Object.freeze({
     ...rawConfig,
+    architecture,
     sample_rate: sampleRate,
     hop_length: hopLength,
+    n_mels: nMels,
     bert_channels: bertChannels,
     speaker_channels: speakerChannels,
     n_vocab: nVocab,
+    mel_mean_f32: melMean,
+    mel_std_f32: melStd,
+    cfm_defaults: cfmDefaults,
   });
 }
 
@@ -148,7 +234,6 @@ export async function createSynthesizer({
 
   const configPath = join(modelDir, "config.json");
   const speakersPath = join(modelDir, "speakers.json");
-  const vitsPath = join(modelDir, "vits_infer.onnx");
   const bertPath = join(modelDir, "modernbert.onnx");
   const tokenizerPath = join(modelDir, "tokenizer.json");
 
@@ -158,18 +243,37 @@ export async function createSynthesizer({
   if (!existsSync(speakersPath)) {
     throw new Error(`speakers.json not found in modelDir: ${modelDir}`);
   }
-  if (!existsSync(vitsPath)) {
+
+  const config = parseConfig(JSON.parse(await readFile(configPath, "utf8")), modelDir);
+  const isCfmV3 = config.architecture === "cfm_hift_v3";
+
+  const vitsPath = join(modelDir, "vits_infer.onnx");
+  const cfmEncoderPath = join(modelDir, config.files?.cfm_encoder ?? "cfm_encoder.onnx");
+  const cfmEstimatorPath = join(modelDir, config.files?.cfm_estimator ?? "cfm_estimator.onnx");
+  const hiftPath = join(modelDir, config.files?.hift_vocoder ?? "hift_vocoder.onnx");
+
+  if (isCfmV3) {
+    for (const reqPath of [cfmEncoderPath, cfmEstimatorPath, hiftPath]) {
+      if (!existsSync(reqPath)) {
+        throw new Error(`Required v3 ONNX file not found: ${reqPath}`);
+      }
+    }
+  } else if (!existsSync(vitsPath)) {
     throw new Error(`vits_infer.onnx not found in modelDir: ${modelDir}`);
   }
 
-  const config = parseConfig(JSON.parse(await readFile(configPath, "utf8")), modelDir);
   const speakers = parseSpeakers(
     JSON.parse(await readFile(speakersPath, "utf8")),
     config.speaker_channels,
     modelDir,
   );
   const voiceNames = Object.freeze([...speakers.keys()]);
-  const defaultVoice = speakers.has("default") ? "default" : voiceNames[0];
+  const defaultVoice =
+    config.default_voice && speakers.has(config.default_voice)
+      ? config.default_voice
+      : speakers.has("default")
+        ? "default"
+        : voiceNames[0];
 
   const hasBertFile = existsSync(bertPath);
   let tokenizer = null;
@@ -186,41 +290,46 @@ export async function createSynthesizer({
   const targetBertPath = hasBertFile ? bertPath : null;
 
   let vitsSession = null;
+  let cfmEncoderSession = null;
+  let cfmEstimatorSession = null;
+  let hiftSession = null;
   let bertSession = null;
   let activeProvider = "cpu";
 
+  const sessionPaths = {
+    architecture: config.architecture,
+    vitsPath,
+    cfmEncoderPath,
+    cfmEstimatorPath,
+    hiftPath,
+    bertPath: targetBertPath,
+    intraOpNumThreads,
+  };
+
   if (provider === "dml") {
     try {
-      const created = await createSessionsForProvider(ort, {
-        vitsPath,
-        bertPath: targetBertPath,
-        provider: "dml",
-        intraOpNumThreads,
-      });
+      const created = await createSessionsForProvider(ort, { ...sessionPaths, provider: "dml" });
       vitsSession = created.vitsSession;
+      cfmEncoderSession = created.cfmEncoderSession;
+      cfmEstimatorSession = created.cfmEstimatorSession;
+      hiftSession = created.hiftSession;
       bertSession = created.bertSession;
       activeProvider = created.activeProvider;
     } catch {
-      // DirectML EP unavailable or failed on one of the sessions;
-      // any partial DML session was already released, so fall back to CPU for both.
-      const created = await createSessionsForProvider(ort, {
-        vitsPath,
-        bertPath: targetBertPath,
-        provider: "cpu",
-        intraOpNumThreads,
-      });
+      const created = await createSessionsForProvider(ort, { ...sessionPaths, provider: "cpu" });
       vitsSession = created.vitsSession;
+      cfmEncoderSession = created.cfmEncoderSession;
+      cfmEstimatorSession = created.cfmEstimatorSession;
+      hiftSession = created.hiftSession;
       bertSession = created.bertSession;
       activeProvider = created.activeProvider;
     }
   } else {
-    const created = await createSessionsForProvider(ort, {
-      vitsPath,
-      bertPath: targetBertPath,
-      provider: "cpu",
-      intraOpNumThreads,
-    });
+    const created = await createSessionsForProvider(ort, { ...sessionPaths, provider: "cpu" });
     vitsSession = created.vitsSession;
+    cfmEncoderSession = created.cfmEncoderSession;
+    cfmEstimatorSession = created.cfmEstimatorSession;
+    hiftSession = created.hiftSession;
     bertSession = created.bertSession;
     activeProvider = created.activeProvider;
   }
@@ -298,6 +407,10 @@ export async function createSynthesizer({
       noiseScale = 0.667,
       noiseScaleW = 0.8,
       sdpRatio = 0.5,
+      nSteps = config.cfm_defaults?.n_steps ?? 10,
+      cfgScale = config.cfm_defaults?.cfg_scale ?? 0.7,
+      temperature = config.cfm_defaults?.temperature ?? 0.667,
+      seed,
       signal,
     } = opts;
 
@@ -338,64 +451,264 @@ export async function createSynthesizer({
       throw makeAbortError();
     }
 
-    const phoneTensor = new ort.Tensor(
-      "int64",
-      BigInt64Array.from(g2p.phoneIds, BigInt),
-      [1, numPhones],
-    );
-    const phoneLenTensor = new ort.Tensor(
-      "int64",
-      new BigInt64Array([BigInt(numPhones)]),
-      [1],
-    );
-    const bertTensor = new ort.Tensor("float32", bertData, [
-      1,
-      numPhones,
-      config.bert_channels,
-    ]);
-    const speakerTensor = new ort.Tensor("float32", speakerVec, [
-      1,
-      config.speaker_channels,
-      1,
-    ]);
-    const noiseScaleTensor = new ort.Tensor("float32", new Float32Array([noiseScale]), [1]);
-    const lengthScaleTensor = new ort.Tensor("float32", new Float32Array([lengthScale]), [1]);
-    const noiseScaleWTensor = new ort.Tensor("float32", new Float32Array([noiseScaleW]), [1]);
-    const sdpRatioTensor = new ort.Tensor("float32", new Float32Array([sdpRatio]), [1]);
-
-    let vitsOutputs;
-    try {
-      vitsOutputs = await vitsSession.run({
-        phone: phoneTensor,
-        phone_lengths: phoneLenTensor,
-        bert: bertTensor,
-        speaker_embedding: speakerTensor,
-        noise_scale: noiseScaleTensor,
-        length_scale: lengthScaleTensor,
-        noise_scale_w: noiseScaleWTensor,
-        sdp_ratio: sdpRatioTensor,
-      });
-    } finally {
-      disposeTensor(phoneTensor);
-      disposeTensor(phoneLenTensor);
-      disposeTensor(bertTensor);
-      disposeTensor(speakerTensor);
-      disposeTensor(noiseScaleTensor);
-      disposeTensor(lengthScaleTensor);
-      disposeTensor(noiseScaleWTensor);
-      disposeTensor(sdpRatioTensor);
-    }
-
-    const audioTensor = vitsOutputs.audio;
-    const durationsTensor = vitsOutputs.durations;
     let pcm;
     let durations;
-    try {
-      pcm = new Float32Array(audioTensor.data);
+
+    if (isCfmV3) {
+      const steps = Math.max(1, Math.trunc(Number(nSteps)));
+      const cfg = Number(cfgScale);
+      const temp = Number(temperature);
+      if (!Number.isFinite(cfg) || cfg < 0 || !Number.isFinite(temp) || temp < 0) {
+        throw new RangeError("cfgScale and temperature must be non-negative finite numbers");
+      }
+
+      const phoneTensor = new ort.Tensor(
+        "int64",
+        BigInt64Array.from(g2p.phoneIds, BigInt),
+        [1, numPhones],
+      );
+      const phoneLenTensor = new ort.Tensor("int64", new BigInt64Array([BigInt(numPhones)]), [1]);
+      const bertTensor = new ort.Tensor("float32", bertData, [1, numPhones, config.bert_channels]);
+      const speakerTensor = new ort.Tensor("float32", speakerVec, [1, config.speaker_channels, 1]);
+      const lengthScaleTensor = new ort.Tensor("float32", new Float32Array([lengthScale]), [1]);
+
+      let encOutputs;
+      try {
+        encOutputs = await cfmEncoderSession.run({
+          phone: phoneTensor,
+          phone_lengths: phoneLenTensor,
+          bert: bertTensor,
+          speaker_embedding: speakerTensor,
+          length_scale: lengthScaleTensor,
+        });
+      } finally {
+        disposeTensor(phoneTensor);
+        disposeTensor(phoneLenTensor);
+        disposeTensor(bertTensor);
+        disposeTensor(speakerTensor);
+        disposeTensor(lengthScaleTensor);
+      }
+
+      const muExpTensor = encOutputs.mu_exp;
+      const condExpTensor = encOutputs.cond_exp;
+      const melMaskTensor = encOutputs.mel_mask;
+      const durationsTensor = encOutputs.durations;
+
+      const tMel = muExpTensor.dims[2];
+      const nMels = config.n_mels;
+      const hiddenDim = condExpTensor.dims[1];
+      const muExpData = new Float32Array(muExpTensor.data);
+      const condExpData = new Float32Array(condExpTensor.data);
+      const melMaskData = new Float32Array(melMaskTensor.data);
       durations = durationsTensor ? new Float32Array(durationsTensor.data) : new Float32Array(0);
-    } finally {
-      disposeTensor(audioTensor);
+
+      disposeTensor(muExpTensor);
+      disposeTensor(condExpTensor);
+      disposeTensor(melMaskTensor);
       disposeTensor(durationsTensor);
+
+      const rng = makeRng(seed);
+      const melSize = nMels * tMel;
+      const x = new Float32Array(melSize);
+      fillGaussian(x, rng, temp);
+      for (let c = 0; c < nMels; c += 1) {
+        const off = c * tMel;
+        for (let t = 0; t < tMel; t += 1) {
+          x[off + t] *= melMaskData[t];
+        }
+      }
+
+      const useCfg = cfg > 0;
+      const batch = useCfg ? 2 : 1;
+      const muInData = new Float32Array(batch * melSize);
+      muInData.set(muExpData, 0);
+      const condSize = hiddenDim * tMel;
+      const condInData = new Float32Array(batch * condSize);
+      condInData.set(condExpData, 0);
+      const spkInData = new Float32Array(batch * config.speaker_channels);
+      spkInData.set(speakerVec, 0);
+      const maskInData = new Float32Array(batch * tMel);
+      maskInData.set(melMaskData, 0);
+      if (useCfg) {
+        maskInData.set(melMaskData, tMel);
+      }
+
+      const muInTensor = new ort.Tensor("float32", muInData, [batch, nMels, tMel]);
+      const condInTensor = new ort.Tensor("float32", condInData, [batch, hiddenDim, tMel]);
+      const spkInTensor = new ort.Tensor("float32", spkInData, [batch, config.speaker_channels, 1]);
+      const maskInTensor = new ort.Tensor("float32", maskInData, [batch, 1, tMel]);
+      const xInBuf = new Float32Array(batch * melSize);
+
+      try {
+        for (let stepIdx = 0; stepIdx < steps; stepIdx += 1) {
+          if (signal?.aborted) {
+            throw makeAbortError();
+          }
+          const tCur = 1.0 - Math.cos(0.5 * Math.PI * (stepIdx / steps));
+          const tNext = 1.0 - Math.cos(0.5 * Math.PI * ((stepIdx + 1) / steps));
+          const dt = tNext - tCur;
+
+          xInBuf.set(x, 0);
+          if (useCfg) {
+            xInBuf.set(x, melSize);
+          }
+          const xTensor = new ort.Tensor("float32", xInBuf, [batch, nMels, tMel]);
+          const tTensor = new ort.Tensor(
+            "float32",
+            useCfg ? new Float32Array([tCur, tCur]) : new Float32Array([tCur]),
+            [batch],
+          );
+
+          let estOutputs;
+          try {
+            estOutputs = await cfmEstimatorSession.run({
+              x_t: xTensor,
+              t: tTensor,
+              mu: muInTensor,
+              cond: condInTensor,
+              speaker_embedding: spkInTensor,
+              mel_mask: maskInTensor,
+            });
+          } finally {
+            disposeTensor(xTensor);
+            disposeTensor(tTensor);
+          }
+
+          const velTensor = estOutputs.velocity;
+          try {
+            const vData = velTensor.data;
+            if (useCfg) {
+              const wCond = 1.0 + cfg;
+              for (let c = 0; c < nMels; c += 1) {
+                const off = c * tMel;
+                for (let t = 0; t < tMel; t += 1) {
+                  const idx = off + t;
+                  const v = wCond * vData[idx] - cfg * vData[melSize + idx];
+                  x[idx] = (x[idx] + dt * v) * melMaskData[t];
+                }
+              }
+            } else {
+              for (let c = 0; c < nMels; c += 1) {
+                const off = c * tMel;
+                for (let t = 0; t < tMel; t += 1) {
+                  const idx = off + t;
+                  x[idx] = (x[idx] + dt * vData[idx]) * melMaskData[t];
+                }
+              }
+            }
+          } finally {
+            disposeTensor(velTensor);
+          }
+        }
+      } finally {
+        disposeTensor(muInTensor);
+        disposeTensor(condInTensor);
+        disposeTensor(spkInTensor);
+        disposeTensor(maskInTensor);
+      }
+
+      if (signal?.aborted) {
+        throw makeAbortError();
+      }
+
+      // Denormalize Mel to physical 50 Hz CosyVoice3 Log-Mel
+      const melMean = config.mel_mean_f32;
+      const melStd = config.mel_std_f32;
+      for (let c = 0; c < nMels; c += 1) {
+        const off = c * tMel;
+        const m = melMean[c];
+        const s = melStd[c];
+        for (let t = 0; t < tMel; t += 1) {
+          x[off + t] = (x[off + t] * s + m) * melMaskData[t];
+        }
+      }
+
+      const wavLen = tMel * config.hop_length;
+      const sourceNoise = new Float32Array(wavLen * 9);
+      fillUniform(sourceNoise, rng);
+      const melTensor = new ort.Tensor("float32", x, [1, nMels, tMel]);
+      const noiseTensor = new ort.Tensor("float32", sourceNoise, [1, wavLen, 9]);
+
+      let hiftOutputs;
+      try {
+        hiftOutputs = await hiftSession.run({
+          mel: melTensor,
+          source_noise: noiseTensor,
+        });
+      } finally {
+        disposeTensor(melTensor);
+        disposeTensor(noiseTensor);
+      }
+
+      const audioTensor = hiftOutputs.audio;
+      try {
+        const rawPcm = audioTensor.data;
+        pcm = new Float32Array(rawPcm.length);
+        for (let i = 0; i < rawPcm.length; i += 1) {
+          const v = rawPcm[i];
+          pcm[i] = v > 1.0 ? 1.0 : v < -1.0 ? -1.0 : v;
+        }
+      } finally {
+        disposeTensor(audioTensor);
+      }
+    } else {
+      const phoneTensor = new ort.Tensor(
+        "int64",
+        BigInt64Array.from(g2p.phoneIds, BigInt),
+        [1, numPhones],
+      );
+      const phoneLenTensor = new ort.Tensor(
+        "int64",
+        new BigInt64Array([BigInt(numPhones)]),
+        [1],
+      );
+      const bertTensor = new ort.Tensor("float32", bertData, [
+        1,
+        numPhones,
+        config.bert_channels,
+      ]);
+      const speakerTensor = new ort.Tensor("float32", speakerVec, [
+        1,
+        config.speaker_channels,
+        1,
+      ]);
+      const noiseScaleTensor = new ort.Tensor("float32", new Float32Array([noiseScale]), [1]);
+      const lengthScaleTensor = new ort.Tensor("float32", new Float32Array([lengthScale]), [1]);
+      const noiseScaleWTensor = new ort.Tensor("float32", new Float32Array([noiseScaleW]), [1]);
+      const sdpRatioTensor = new ort.Tensor("float32", new Float32Array([sdpRatio]), [1]);
+
+      let vitsOutputs;
+      try {
+        vitsOutputs = await vitsSession.run({
+          phone: phoneTensor,
+          phone_lengths: phoneLenTensor,
+          bert: bertTensor,
+          speaker_embedding: speakerTensor,
+          noise_scale: noiseScaleTensor,
+          length_scale: lengthScaleTensor,
+          noise_scale_w: noiseScaleWTensor,
+          sdp_ratio: sdpRatioTensor,
+        });
+      } finally {
+        disposeTensor(phoneTensor);
+        disposeTensor(phoneLenTensor);
+        disposeTensor(bertTensor);
+        disposeTensor(speakerTensor);
+        disposeTensor(noiseScaleTensor);
+        disposeTensor(lengthScaleTensor);
+        disposeTensor(noiseScaleWTensor);
+        disposeTensor(sdpRatioTensor);
+      }
+
+      const audioTensor = vitsOutputs.audio;
+      const durationsTensor = vitsOutputs.durations;
+      try {
+        pcm = new Float32Array(audioTensor.data);
+        durations = durationsTensor ? new Float32Array(durationsTensor.data) : new Float32Array(0);
+      } finally {
+        disposeTensor(audioTensor);
+        disposeTensor(durationsTensor);
+      }
     }
 
     const inferSec = (performance.now() - t0) / 1000;
@@ -456,10 +769,19 @@ export async function createSynthesizer({
     closed = true;
     const b = bertSession;
     const v = vitsSession;
+    const ce = cfmEncoderSession;
+    const cs = cfmEstimatorSession;
+    const hf = hiftSession;
     bertSession = null;
     vitsSession = null;
+    cfmEncoderSession = null;
+    cfmEstimatorSession = null;
+    hiftSession = null;
     await releaseSession(b);
     await releaseSession(v);
+    await releaseSession(ce);
+    await releaseSession(cs);
+    await releaseSession(hf);
   }
 
   return {

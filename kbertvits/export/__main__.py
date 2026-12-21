@@ -22,6 +22,11 @@ import torch
 from kbertvits.model import VITSConfig, VITSModel, tiny_24k_config
 
 from .bundle import benchmark_onnx, export_model_dir
+from .cfm_onnx import (
+    export_cfm_model_dir,
+    load_cfm_checkpoint_for_export,
+    verify_cfm_onnx_parity,
+)
 from .vits_onnx import verify_onnx_parity
 
 
@@ -78,6 +83,24 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional local ModernBERT directory or HuggingFace model ID to export.",
     )
+    parser.add_argument(
+        "--hift",
+        default=None,
+        help="Path to Apache-2.0 Fun-CosyVoice3 hift.pt (required for v3 CFM checkpoints).",
+    )
+    parser.add_argument(
+        "--speakers",
+        default=None,
+        help="Optional comma-separated list of speaker names to keep in speakers.json.",
+    )
+    parser.add_argument(
+        "--default-voice",
+        default=None,
+        help="Optional default voice ID to store in config.json.",
+    )
+    parser.add_argument("--n-steps", type=int, default=10, help="Default v3 CFM ODE steps (default: 10).")
+    parser.add_argument("--cfg-scale", type=float, default=0.7, help="Default v3 CFM CFG scale (default: 0.7).")
+    parser.add_argument("--temperature", type=float, default=0.667, help="Default v3 CFM temperature (default: 0.667).")
     parser.add_argument("--opset", type=int, default=18, help="ONNX opset version (default: 18).")
     parser.add_argument("--fp16", action="store_true", help="Store ONNX weights in FP16 (FP32 compute).")
     parser.add_argument(
@@ -138,7 +161,80 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     effective_quant = args.quant if args.quant is not None else ("fp16" if args.fp16 else "fp32")
+    speaker_filter = (
+        [s.strip() for s in args.speakers.split(",") if s.strip()] if args.speakers else None
+    )
+
+    is_cfm_ckpt = False
+    if args.checkpoint is not None:
+        raw_peek = torch.load(str(Path(args.checkpoint)), map_location="cpu", weights_only=True)
+        is_cfm_ckpt = isinstance(raw_peek, dict) and raw_peek.get("format") == "kbertvits_cfm_v3"
+        del raw_peek
+
+    if is_cfm_ckpt:
+        if not args.hift:
+            parser.error("--hift <path/to/hift.pt> is required when exporting a v3 CFM checkpoint.")
+        cfm_model, cfm_speakers = load_cfm_checkpoint_for_export(
+            args.checkpoint, speaker_filter=speaker_filter, use_ema=True
+        )
+        out_dir = export_cfm_model_dir(
+            cfm_model,
+            args.out,
+            hift_weights=args.hift,
+            bert_model_or_path=args.bert,
+            speakers=cfm_speakers,
+            default_voice=args.default_voice,
+            opset=args.opset,
+            quant=effective_quant,
+            n_steps=args.n_steps,
+            cfg_scale=args.cfg_scale,
+            temperature=args.temperature,
+        )
+        file_sizes = {
+            name: round((out_dir / name).stat().st_size / (1024.0 * 1024.0), 3)
+            for name in ("cfm_encoder.onnx", "cfm_estimator.onnx", "hift_vocoder.onnx", "modernbert.onnx")
+            if (out_dir / name).is_file()
+        }
+        report = {
+            "architecture": "cfm_hift_v3",
+            "model_dir": str(out_dir),
+            "voices": list(cfm_speakers.keys()),
+            "file_sizes_mb": file_sizes,
+            "total_onnx_mb": round(sum(file_sizes.values()), 3),
+            "quant": effective_quant,
+            "opset": int(args.opset),
+        }
+        if args.verify:
+            max_l1 = args.atol if args.atol is not None else (0.02 if effective_quant == "fp32" else 0.15)
+            parity = verify_cfm_onnx_parity(
+                cfm_model,
+                out_dir,
+                n_steps=args.n_steps,
+                cfg_scale=args.cfg_scale,
+                temperature=args.temperature,
+                max_mel_l1=max_l1,
+            )
+            report["parity"] = dataclasses.asdict(parity)
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Exported v3 CFM+HiFTNet model directory: {out_dir} "
+                f"(total={report['total_onnx_mb']:.2f} MB, voices={report['voices']})"
+            )
+            for fname, sz in file_sizes.items():
+                print(f"  - {fname}: {sz:.2f} MB")
+            if "parity" in report:
+                p = report["parity"]
+                print(
+                    f"CFM Parity: passed={p['passed']} mel_l1={p['mel_l1']:.4f} "
+                    f"mel_max={p['mel_max_abs_diff']:.4f} dur_max={p['duration_max_diff']:.1f}"
+                )
+        return 0
+
     model, speakers = _load_model_and_speakers(args.checkpoint)
+    if speaker_filter is not None and speakers is not None:
+        speakers = {k: speakers[k] for k in speaker_filter if k in speakers}
     out_dir = export_model_dir(
         model,
         args.out,

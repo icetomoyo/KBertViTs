@@ -40,6 +40,10 @@ synth options:
   --noise-scale <float>     Flow noise scale >= 0 (default: 0.667)
   --noise-scale-w <float>   Duration noise scale >= 0 (default: 0.8)
   --sdp-ratio <float>       Stochastic duration predictor ratio >= 0 (default: 0.5)
+  --n-steps <int>           v3 CFM ODE solver steps >= 1 (default: from config.json)
+  --cfg-scale <float>       v3 CFM CFG guidance scale >= 0 (default: from config.json)
+  --temperature <float>     v3 CFM initial noise temperature >= 0 (default: from config.json)
+  --seed <int>              Optional deterministic PRNG seed for v3 CFM
   --stream                  Synthesize clause-by-clause via synthesizeStream and concatenate
   --json                    Print structured JSON output
   -h, --help                Show help
@@ -70,6 +74,10 @@ const COMMON_OPTIONS = {
   "noise-scale": { type: "string" },
   "noise-scale-w": { type: "string" },
   "sdp-ratio": { type: "string" },
+  "n-steps": { type: "string" },
+  "cfg-scale": { type: "string" },
+  temperature: { type: "string" },
+  seed: { type: "string" },
   json: { type: "boolean", default: false },
   help: { type: "boolean", short: "h", default: false },
 };
@@ -140,12 +148,25 @@ function parseCommonOptions(values) {
   const noiseScale = parseFloatOpt(values["noise-scale"], "noise-scale", 0.667, { min: 0 });
   const noiseScaleW = parseFloatOpt(values["noise-scale-w"], "noise-scale-w", 0.8, { min: 0 });
   const sdpRatio = parseFloatOpt(values["sdp-ratio"], "sdp-ratio", 0.5, { min: 0 });
+  const synthBaseOpts = { lengthScale, noiseScale, noiseScaleW, sdpRatio };
+  if (values["n-steps"] !== undefined) {
+    synthBaseOpts.nSteps = parseIntOpt(values["n-steps"], "n-steps", 10, { min: 1 });
+  }
+  if (values["cfg-scale"] !== undefined) {
+    synthBaseOpts.cfgScale = parseFloatOpt(values["cfg-scale"], "cfg-scale", 0.7, { min: 0 });
+  }
+  if (values.temperature !== undefined) {
+    synthBaseOpts.temperature = parseFloatOpt(values.temperature, "temperature", 0.667, { min: 0 });
+  }
+  if (values.seed !== undefined) {
+    synthBaseOpts.seed = parseIntOpt(values.seed, "seed", 0, { min: 0 });
+  }
 
   return {
     modelDir,
     provider,
     intraOpNumThreads,
-    synthBaseOpts: { lengthScale, noiseScale, noiseScaleW, sdpRatio },
+    synthBaseOpts,
   };
 }
 
@@ -153,6 +174,10 @@ function resolveVoice(synth, requestedVoice) {
   const voices = synth.listVoices();
   if (requestedVoice !== undefined) {
     return requestedVoice;
+  }
+  const cfgDefault = synth.config?.default_voice;
+  if (cfgDefault && voices.includes(cfgDefault)) {
+    return cfgDefault;
   }
   return voices.includes("default") ? "default" : voices[0];
 }

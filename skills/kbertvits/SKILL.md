@@ -6,25 +6,28 @@ description: Export KBertViTs ONNX voice models (`python -m kbertvits.export`), 
 # KBertViTs Operations & Embedding Guide
 
 KBertViTs is a clean-room, MPL-2.0 non-autoregressive ZH/EN TTS engine split into two stacks:
-- `kbertvits/` (Python): acoustic backbone (`tiny-24k`), clean-room training MAS, compliant single-GPU training & synthetic filtering, and ONNX export.
-- `runtime/` (Node ESM `>=22.13`, zero Python / PyTorch / FFmpeg): single-source ZH/EN G2P, `onnxruntime-node` streaming inference, and thin CLI.
+- `kbertvits/` (Python): acoustic backbones (`v3 OT-CFM + Apache-2.0 CosyVoice3 HiFTNet` and `v2 tiny-24k VITS`), clean-room training MAS, compliant single-GPU training & synthetic filtering, and ONNX export.
+- `runtime/` (Node ESM `>=22.13`, zero Python / PyTorch / FFmpeg): single-source ZH/EN G2P, `onnxruntime-node` streaming inference (auto-detects `cfm_hift_v3` and legacy `vits_v2`), and thin CLI.
 
 ## 1. Quickstart Commands
 
 ### Export ONNX Model Directory + Parity Gate + Benchmark (Python)
 
 ```powershell
+# v3 OT-CFM + Apache-2.0 CosyVoice3 HiFTNet (recommended, zero tremolo)
+python -m kbertvits.export --checkpoint <cfm_ckpt.pt> --hift <hift.pt> --bert <modernbert-dir> --speakers kbot_lin,kbot_mio,kbot_chen,kbot_su --default-voice kbot_lin --quant int8-hybrid --out <model-dir> --verify --json
+
+# Legacy v2 VITS
 python -m kbertvits.export --out <model-dir> [--checkpoint <ckpt.pt>] [--bert <local-dir-or-hf-id>] [--fp16] --verify --bench --provider cpu --json
 ```
 
-Produces a flat 5-file model directory consumed directly by `runtime/` and KBot:
-`config.json`, `vits_infer.onnx`, `modernbert.onnx` (optional), `tokenizer.json` (with ModernBERT), and `speakers.json`.
-Parity gate (`--verify`) checks deterministic PyTorch vs ORT FP32 (`max_abs_diff < 1e-4`).
+For v3 (`architecture: "cfm_hift_v3"`), writes `config.json`, `speakers.json`, `cfm_encoder.onnx`, `cfm_estimator.onnx`, `hift_vocoder.onnx`, and optional `modernbert.onnx` + `tokenizer.json`.
+Parity gate (`--verify`) checks deterministic PyTorch vs ORT Mel-L1 parity (`cfm_hift_v3`) or waveform parity (`vits_v2`).
 
 ### Synthesize WAV (Zero-Python Node)
 
 ```powershell
-node runtime/cli.mjs synth --model-dir <model-dir> --text "你好，API v0.1.39 准备就绪。" [--voice default] [--provider cpu|dml] [--length-scale 1.0] [--noise-scale 0.667] [--noise-scale-w 0.8] [--sdp-ratio 0.5] [--stream] --out out.wav --json
+node runtime/cli.mjs synth --model-dir <model-dir> --text "你好，API v3.0 准备就绪。" [--voice kbot_lin] [--provider cpu|dml] [--length-scale 1.0] [--n-steps 10] [--cfg-scale 0.7] [--temperature 0.667] [--seed 1234] [--stream] --out out.wav --json
 ```
 
 JSON fields returned: `command`, `out`, `sampleRate`, `durationSec`, `inferSec`, `rtf`, `wavBytes`, `voice`, `provider`, `stream`.
