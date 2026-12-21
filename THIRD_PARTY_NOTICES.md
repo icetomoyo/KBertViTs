@@ -134,6 +134,36 @@ SOFTWARE.
 - Scope: Foundational VITS acoustic architecture concepts (WaveNet posterior
   encoder, normalizing flow, multi-period discriminator, KL/GAN losses).
 
+### 1.6 Fun-CosyVoice3 / CosyVoice HiFTNet Vocoder (Apache-2.0)
+
+- Upstream: https://github.com/FunAudioLLM/CosyVoice
+- Weights: `FunAudioLLM/Fun-CosyVoice3-0.5B-2512` (`hift.pt`, Apache-2.0)
+- Scope of reference/adaptation: `CausalHiFTGenerator`, `CausalConvRNNF0Predictor`,
+  `SourceModuleHnNSF`, `SineGen2`, and causal Conv1d blocks adapted in
+  `kbertvits/model/hift.py` for ONNX-exportable 24 kHz Mel-to-waveform synthesis.
+
+```text
+Copyright (c) 2024 Alibaba Inc (authors: Xiang Lyu, Kai Hu)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+### 1.7 Matcha-TTS (MIT)
+
+- Upstream: https://github.com/shivammehta25/Matcha-TTS
+- Scope: Optimal-Transport Conditional Flow Matching (OT-CFM) Mel acoustic
+  modeling formulation and Gaussian MAS alignment-to-Mel concepts.
+
 ---
 
 ## 2. Dependency License Ledger

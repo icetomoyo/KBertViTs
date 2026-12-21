@@ -15,6 +15,7 @@ import json
 import sys
 from collections.abc import Sequence
 
+from .cfm_trainer import preprocess_cfm_dataset, train_cfm_model
 from .manifest import ComplianceError, validate_manifest
 from .preprocess import preprocess_dataset
 from .trainer import train_model
@@ -201,6 +202,51 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--seed", type=int, default=1234, help="Random seed.")
     p_tr.add_argument("--json", action="store_true", help="Emit structured JSON report.")
 
+    # preprocess-cfm (v3 50 Hz 80-Mel for CosyVoice3 HiFTNet)
+    p_pcfm = sub.add_parser(
+        "preprocess-cfm",
+        help="Preprocess manifest into 50 Hz 80-Mel cache for v3 OT-CFM + CosyVoice3 HiFTNet.",
+    )
+    p_pcfm.add_argument("--manifest", required=True, help="Path to compliant manifest.jsonl.")
+    p_pcfm.add_argument("--cache-dir", required=True, help="Output CFM cache directory.")
+    p_pcfm.add_argument("--bert", default=None, help="Local ModernBERT directory or HF model ID.")
+    p_pcfm.add_argument("--runtime-dir", default=None, help="Optional path to runtime/ directory.")
+    p_pcfm.add_argument("--no-trim-silence", action="store_true")
+    p_pcfm.add_argument("--target-dbfs", type=float, default=-20.0)
+    p_pcfm.add_argument("--device", default="auto")
+    p_pcfm.add_argument("--bert-batch-size", type=int, default=64)
+    p_pcfm.add_argument("--json", action="store_true")
+
+    # train-cfm (v3 decoupled OT-CFM Mel acoustic model)
+    p_tcfm = sub.add_parser(
+        "train-cfm",
+        help="Train or fine-tune v3 decoupled OT-CFM Mel acoustic model (zero GAN).",
+    )
+    p_tcfm.add_argument("--cache-dir", required=True)
+    p_tcfm.add_argument("--output-dir", required=True)
+    p_tcfm.add_argument("--max-steps", type=int, default=60000)
+    p_tcfm.add_argument("--batch-size", type=int, default=32)
+    p_tcfm.add_argument("--learning-rate", type=float, default=2e-4)
+    p_tcfm.add_argument("--weight-decay", type=float, default=0.01)
+    p_tcfm.add_argument("--warmup-steps", type=int, default=500)
+    p_tcfm.add_argument("--min-lr-ratio", type=float, default=0.05)
+    p_tcfm.add_argument("--max-grad-norm", type=float, default=1.0)
+    p_tcfm.add_argument("--ema-decay", type=float, default=0.999)
+    p_tcfm.add_argument("--val-ratio", type=float, default=0.01)
+    p_tcfm.add_argument("--eval-interval", type=int, default=0)
+    p_tcfm.add_argument("--eval-samples", type=int, default=4)
+    p_tcfm.add_argument("--save-interval", type=int, default=5000)
+    p_tcfm.add_argument("--keep-last-checkpoints", type=int, default=2)
+    p_tcfm.add_argument("--num-workers", type=int, default=0)
+    p_tcfm.add_argument("--cache-in-memory", action="store_true")
+    p_tcfm.add_argument("--hift-weights", default=None, help="Optional hift.pt for eval WAVs.")
+    p_tcfm.add_argument("--resume-from", default=None)
+    p_tcfm.add_argument("--finetune-from", default=None)
+    p_tcfm.add_argument("--device", default="auto")
+    p_tcfm.add_argument("--no-amp", action="store_true")
+    p_tcfm.add_argument("--seed", type=int, default=1234)
+    p_tcfm.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -351,6 +397,63 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"amp={summary.amp_dtype}): g={summary.final_g_loss:.4f} "
                 f"d={summary.final_d_loss:.4f} mel={summary.final_mel_loss:.4f} -> "
                 f"{summary.latest_checkpoint}"
+            )
+        return 0
+
+    if args.command == "preprocess-cfm":
+        summary_pcfm = preprocess_cfm_dataset(
+            args.manifest,
+            args.cache_dir,
+            bert_model_or_path=args.bert,
+            runtime_dir=args.runtime_dir,
+            trim_silence=not args.no_trim_silence,
+            target_dbfs=args.target_dbfs,
+            device=args.device,
+            bert_batch_size=args.bert_batch_size,
+        )
+        if args.json:
+            print(json.dumps(dataclasses.asdict(summary_pcfm), indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Preprocessed CFM {summary_pcfm.kept_records}/{summary_pcfm.total_records} -> "
+                f"{summary_pcfm.cache_dir} ({summary_pcfm.num_speakers} spks, 50 Hz 80-Mel)"
+            )
+        return 0
+
+    if args.command == "train-cfm":
+        summary_tcfm = train_cfm_model(
+            args.cache_dir,
+            args.output_dir,
+            max_steps=args.max_steps,
+            batch_size=args.batch_size,
+            learning_rate=args.learning_rate,
+            weight_decay=args.weight_decay,
+            warmup_steps=args.warmup_steps,
+            min_lr_ratio=args.min_lr_ratio,
+            max_grad_norm=args.max_grad_norm,
+            ema_decay=args.ema_decay,
+            val_ratio=args.val_ratio,
+            eval_interval=args.eval_interval,
+            eval_samples=args.eval_samples,
+            save_interval=args.save_interval,
+            keep_last_checkpoints=args.keep_last_checkpoints,
+            num_workers=args.num_workers,
+            cache_in_memory=args.cache_in_memory,
+            hift_weights=args.hift_weights,
+            resume_from=args.resume_from,
+            finetune_from=args.finetune_from,
+            device=args.device,
+            amp=not args.no_amp,
+            seed=args.seed,
+        )
+        if args.json:
+            print(json.dumps(dataclasses.asdict(summary_tcfm), indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"CFM finished at step {summary_tcfm.steps_completed} ({summary_tcfm.device}, "
+                f"amp={summary_tcfm.amp_dtype}): total={summary_tcfm.final_total_loss:.4f} "
+                f"cfm={summary_tcfm.final_cfm_loss:.4f} prior={summary_tcfm.final_prior_loss:.4f} "
+                f"dur={summary_tcfm.final_duration_loss:.4f} -> {summary_tcfm.latest_checkpoint}"
             )
         return 0
 
