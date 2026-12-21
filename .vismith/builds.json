@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "builds": [
+    {
+      "at": "2026-12-21T12:24:44.392Z",
+      "brief": "KBertViTs v3 — 面向桌面 AI 助手（KBot/Electron）与开源开发者的 133.81 MiB 零 Python 中英双语非自回归 TTS 引擎（OT-CFM + Apache-2.0 CosyVoice3 HiFTNet，DirectML 31× 实时 / 纯 CPU 2.1× 实时，MPL-2.0 可商用），打造 GitHub 中英 README、HuggingFace 与 ModelScope 模型卡视觉体系",
+      "first_idea": "暗夜音频工作站 DAW 控制台（纯黑底 + 琥珀色电平表 + 等宽系统字）",
+      "rut": [
+        "暗黑紫蓝渐变霓虹声波横幅 + 居中三栏 Emoji 特性卡 + 密密麻麻纯文本 Markdown 表格",
+        "纯白学术论文 LaTeX 风格黑字白底无任何可视化图表的极简文档",
+        "卡通麦克风图标配彩色跳动音频均衡器柱状图"
+      ],
+      "key": "7c649f9037ac3347",
+      "register": "plain",
+      "assigned_index": 3,
+      "assigned_title": "瑞士精密声学白皮书（Swiss Acoustic Spec Sheet）",
+      "assigned_palette": "swiss-mono",
+      "candidates": [
+        {
+          "title": "录音棚母带母盘（Obsidian Mastering Deck）",
+          "family": "阳极氧化黑铝",
+          "paper_tone": "dark",
+          "paper_hue": "neutral",
+          "display_class": "sans",
+          "accent_band": "red-orange",
+          "commitment": "restrained",
+          "palette": "obsidian-instrument"
+        },
+        {
+          "title": "纯黑电光声学引擎（Cobalt Acoustic Engine）",
+          "family": "OLED 光学黑曜玻璃",
+          "paper_tone": "dark",
+          "paper_hue": "neutral",
+          "display_class": "condensed",
+          "accent_band": "blue",
+          "commitment": "committed",
+          "palette": "cobalt-noir"
+        },
+        {
+          "title": "瑞士精密声学白皮书（Swiss Acoustic Spec Sheet）",
+          "family": "瑞士工程硫酸纸",
+          "paper_tone": "light",
+          "paper_hue": "neutral",
+          "display_class": "sans",
+          "accent_band": "blue",
+          "commitment": "restrained",
+          "palette": "swiss-mono"
+        },
+        {
+          "title": "暖石声学工艺手册（Warm Studio Acoustic Monograph）",
+          "family": "温润浅石肌理纸",
+          "paper_tone": "light",
+          "paper_hue": "yellow",
+          "display_class": "text-serif",
+          "accent_band": "green",
+          "commitment": "restrained",
+          "palette": "warm-studio"
+        },
+        {
+          "title": "暖炭母带暗室（Warm Charcoal Mastering Room）",
+          "family": "暖炭胶片与黄铜旋钮",
+          "paper_tone": "dark",
+          "paper_hue": "orange",
+          "display_class": "high-contrast-serif",
+          "accent_band": "yellow",
+          "commitment": "committed",
+          "palette": "warm-charcoal"
+        },
+        {
+          "title": "焦橘开发者声学工坊（Tangerine Audio Foundry）",
+          "family": "工业牛皮校准卡纸",
+          "paper_tone": "light",
+          "paper_hue": "yellow",
+          "display_class": "mono",
+          "accent_band": "red-orange",
+          "commitment": "committed",
+          "palette": "tangerine-craft"
+        }
+      ],
+      "picked": null
+    }
+  ]
+}

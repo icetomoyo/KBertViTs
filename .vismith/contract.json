@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "meta": {
+    "product_type": "marketing-site",
+    "audience": "构建桌面端离线 AI 助手（Electron/Node/KBot）与商业合规中英双语语音合成应用的开源开发者与工程团队",
+    "scenarios": [
+      "GitHub 仓库中英文 README 首屏说服、架构透明展示与 60 秒零 Python 上手",
+      "HuggingFace 与 ModelScope 模型卡双平台视觉展示（封面图 + 精度拆解 + 音色矩阵 + 合规溯源）",
+      "双主题自适应 SVG 视觉资产（Hero / 桌面 RTF 与体积基准图 / OT-CFM+HiFTNet 架构流图 / 混合精度与合规矩阵）"
+    ]
+  },
+  "brand": {
+    "personality": [
+      "工程诚实",
+      "商用洁净",
+      "端侧极速"
+    ],
+    "references": [
+      "瑞士声学仪器出厂规格书（与 KodaX-AI 兄弟项目 KVoice 形成统一工程家族语言）",
+      "GitHub / HuggingFace / ModelScope 原生双主题高可读技术文档"
+    ]
+  },
+  "style": {
+    "direction": "Product: 面向桌面 AI 助手与端侧语音工程师，用可复现的零 Python 实机基准（含同机 MOSS-TTS-Nano-INT8 对比）、混合精度拆解与商用合规清单，确立 KBertViTs v3（OT-CFM + Apache-2.0 HiFTNet）作为中英离线嵌入式 TTS 标杆。\nCharacter: 双主题协同——浅色走瑞士精密声学白皮书（#FAFAFA/#FFFFFF + 1px 网格 + #0062CC 群青标尺，与 KVoice 统一家族语言）；深色走暖炭母带暗室（#12110F/#1B1917 + 暖羊皮白字 #F5F3EF + #E09B58 模拟母带暖琥珀铜 + #4ADE80 合规绿）。\nWorld: GitHub / HuggingFace / ModelScope 原生双主题声学工程发布页（<picture> prefers-color-scheme 自动切换 Light swiss-mono 与 Dark warm-charcoal）。\nMoments: 首屏 133.81 MiB 四文件混合精度标尺与 31× 实时波形轨、KBertViTs v3 vs MOSS-TTS-Nano-INT8 同机速度/体积/时长稳定度对比图、单源 JS G2P → OT-CFM 10-Step → HiFTNet 24 kHz 零 Python 架构流图、HF/ModelScope 专属在线试听模型卡与四音色矩阵。\nSignature: 贯穿 Hero 的「133.81 MiB 混合精度权重比例尺 × 50 Hz OT-CFM 10-Step Euler ODE → 24 kHz HiFTNet 无颤音波形合成轨」（清晰标出 INT8 声学主干 vs FP16+F0-FP32 声码器精度边界）。",
+    "do_not": [
+      "玻璃拟态",
+      "大面积紫蓝赛博渐变与发光光晕",
+      "无来源 hype 营销词（如 revolutionize/magic/赋能/颠覆）",
+      "编造或夸大未实测的 MOS/WER/RTF 指标数字",
+      "隐藏或模糊 MPL-2.0 与上游权重/语料开源许可边界"
+    ],
+    "surface": "clean-layered"
+  },
+  "tokens": {
+    "colors": {
+      "primary": "#171717",
+      "success": "#166534",
+      "danger": "#B91C1C",
+      "neutrals": [
+        "#171717",
+        "#404040",
+        "#525252",
+        "#666666"
+      ],
+      "surface": "#FFFFFF",
+      "text_on_primary": "#FFFFFF",
+      "surface_page": "#FAFAFA",
+      "surface_raised": "#FFFFFF",
+      "surface_subtle": "#F4F4F5",
+      "border": "rgba(0, 0, 0, 0.08)",
+      "border_soft": "rgba(0, 0, 0, 0.05)",
+      "accent": "#0062CC",
+      "text_on_accent": "#FFFFFF",
+      "warning": "#92400E",
+      "chart_series": [
+        "#171717",
+        "#0062CC",
+        "#525252",
+        "#0F766E"
+      ]
+    },
+    "typography": {
+      "body": "\"Inter\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "display": "\"Inter\", \"Helvetica Neue\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif",
+      "mono": "\"JetBrains Mono\", \"Cascadia Mono\", \"SFMono-Regular\", Consolas, monospace",
+      "scale": [
+        12,
+        14,
+        16,
+        20,
+        24,
+        32,
+        40
+      ]
+    },
+    "spacing": {
+      "base": 4,
+      "scale": [
+        4,
+        8,
+        12,
+        16,
+        24,
+        32,
+        48
+      ]
+    },
+    "radius": {
+      "sm": 6,
+      "md": 8,
+      "lg": 12
+    },
+    "shadow": {
+      "card": "0 1px 2px rgba(0,0,0,0.04), 0 4px 10px rgba(0,0,0,0.03)"
+    }
+  },
+  "components": {
+    "button": {
+      "height": 32,
+      "radius": "md",
+      "rules": [
+        "主操作唯一",
+        "危险操作需二次确认"
+      ]
+    },
+    "table": {
+      "density": "compact",
+      "rules": [
+        "数字右对齐",
+        "禁用斑马纹"
+      ]
+    }
+  },
+  "layout": {
+    "breakpoints": {
+      "sm": 640,
+      "md": 768,
+      "lg": 1024,
+      "xl": 1280
+    },
+    "density": "compact"
+  },
+  "a11y": {
+    "min_contrast_normal_text": 4.5,
+    "focus_visible": "required",
+    "keyboard": "required"
+  },
+  "invariants": [
+    {
+      "id": "INV-001",
+      "type": "functional",
+      "description": "保留 GitHub README.md 与 README.zh-CN.md 完整中英双语同步互跳，以及 HuggingFace / ModelScope 模型卡独立可渲染（HF/MS 兼容纯 SVG/PNG 封面与 Markdown 表格，不依赖不支持的脚本）"
+    },
+    {
+      "id": "INV-002",
+      "type": "behavior",
+      "description": "所有性能数据（DirectML 195ms / RTF 0.032 / 31x，CPU 8T 2.84s / RTF 0.471 / 2.1x，CPU 4T 3.05s / RTF 0.507 / 2.0x，133.81 MiB 七文件精确字节与 Mel-L1 0.0235）必须 100% 忠实于仓库实测，绝不编造未经实测的 MOS 或第三方竞品虚数"
+    },
+    {
+      "id": "INV-003",
+      "type": "visual",
+      "description": "所有 README SVG 视觉资产必须同时支持 GitHub Light 与 Dark 主题（<picture> prefers-color-scheme 双变体），零外部字体/网络依赖，小字清晰（暗底 <=13px 用 500-600 字重且 >=#B4BAC6）且无重叠裁切"
+    },
+    {
+      "id": "INV-004",
+      "type": "behavior",
+      "description": "严格透明披露 MPL-2.0 源码协议、商业双授权边界、ModernBERT-CJE-tiny (MIT) / CosyVoice3 HiFTNet (Apache-2.0) / AISHELL-3 (Apache-2.0) / LibriTTS-R (CC-BY-4.0) / Qwen3-TTS-12Hz-1.7B-Base (Apache-2.0) 完整上游溯源与零 GPL/FFmpeg 承诺"
+    }
+  ],
+  "constraints": {
+    "project": [
+      "纯本地矢量 SVG + 原生 GitHub / HuggingFace / ModelScope Flavored Markdown，零外部图床依赖（shields.io 徽章克制使用）",
+      "不引入外部 Web 字体文件，SVG 使用本地安全系统字体栈",
+      "描边按钮保持清晰边界（V-07 >= 1.45:1），表单控件边界底线 >= 1.35:1、目标 >= 3.0:1",
+      "严禁卡片套卡片、彩色粗左边框、无意义厚重投影与满屏 Emoji 墙"
+    ],
+    "pages": {}
+  },
+  "precedence": [
+    "invariants",
+    "a11y_hard",
+    "project_constraints",
+    "tokens",
+    "style_preferences"
+  ],
+  "provenance": {
+    "created": "2026-12-21",
+    "updated": "2026-12-21",
+    "decisions": ".vismith/decisions.log.md",
+    "note": "init with product-type marketing-site + palette swiss-mono (极净瑞士白) + surface clean-layered (现代极简分层（默认基线）) + typography swiss-precision (瑞士精密无衬线（Swiss Precision）)"
+  }
+}

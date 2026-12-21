@@ -1,0 +1,76 @@
+<svg viewBox="0 0 1056 384" width="1056" height="384" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs v3 Hero">
+  <rect x="0.5" y="0.5" width="1055" height="383" rx="12" fill="#FFFFFF" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
+  <g stroke="rgba(0, 0, 0, 0.07)" stroke-width="1">
+    <line x1="556" y1="1" x2="556" y2="383"/>
+    <line x1="656" y1="1" x2="656" y2="383"/>
+    <line x1="756" y1="1" x2="756" y2="383"/>
+    <line x1="856" y1="1" x2="856" y2="383"/>
+    <line x1="956" y1="1" x2="956" y2="383"/>
+    <line x1="556" y1="96" x2="1055" y2="96"/>
+    <line x1="556" y1="192" x2="1055" y2="192"/>
+    <line x1="556" y1="288" x2="1055" y2="288"/>
+  </g>
+  <line x1="556" y1="24" x2="556" y2="360" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1.25"/>
+
+  <g transform="translate(40, 40)">
+    <rect x="0" y="0" width="286" height="28" rx="6" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
+    <circle cx="16" cy="14" r="4.2" fill="#166534"/>
+    <text x="28" y="18.5" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#383838">KodaX-AI · KBertViTs v3 · MPL-2.0</text>
+
+    <text x="0" y="80" font-family="'Inter', 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="38" font-weight="600" letter-spacing="-0.03em" fill="#171717">KBertViTs</text>
+    <text x="0" y="120" font-family="'Inter', 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="500" letter-spacing="-0.015em" fill="#171717">Zero-Python Desktop Bilingual TTS</text>
+    <text x="0" y="148" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5" font-weight="500" fill="#525252">ModernBERT + 10-Step OT-CFM + Apache-2.0 HiFTNet · 24 kHz</text>
+
+    <text x="0" y="186" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="500" fill="#383838">Embeds directly in Electron / Node apps — zero Python, PyTorch, or FFmpeg.</text>
+    <text x="0" y="208" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="500" fill="#383838">133.81 MiB int8-hybrid ONNX bundle (2.8× smaller than MOSS-Nano) · 4 voices.</text>
+
+    <line x1="0" y1="238" x2="484" y2="238" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
+    <g transform="translate(0, 266)">
+      <text x="0" y="0" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="24" font-weight="600" fill="#0062CC">31×</text>
+      <text x="0" y="22" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#383838">DirectML Real-Time</text>
+      <text x="0" y="40" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#525252">RTF 0.032 · 195 ms</text>
+    </g>
+    <line x1="162" y1="248" x2="162" y2="310" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
+    <g transform="translate(178, 266)">
+      <text x="0" y="0" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="24" font-weight="600" fill="#171717">2.1×</text>
+      <text x="0" y="22" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#383838">Pure CPU 8-Thread</text>
+      <text x="0" y="40" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#525252">RTF 0.471 · No GPU</text>
+    </g>
+    <line x1="334" y1="248" x2="334" y2="310" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
+    <g transform="translate(350, 266)">
+      <text x="0" y="0" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="24" font-weight="600" fill="#166534">133.8</text>
+      <text x="0" y="22" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#383838">MiB Offline ONNX</text>
+      <text x="0" y="40" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#525252">2.8× smaller vs MOSS</text>
+    </g>
+  </g>
+
+  <g transform="translate(586, 36)">
+    <text x="0" y="16" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#383838">Hybrid-Precision Rail · int8-hybrid (FP32)</text>
+    <text x="436" y="16" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#0062CC">Mel-L1 Δ 0.0235</text>
+
+    <rect x="0" y="32" width="436" height="36" rx="6" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
+    <rect x="3" y="35" width="60" height="30" rx="4" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.38)" stroke-width="1"/>
+    <text x="33" y="54" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#171717">19.0M</text>
+    <rect x="67" y="35" width="44" height="30" rx="4" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.38)" stroke-width="1"/>
+    <text x="89" y="54" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#171717">9.2M</text>
+    <rect x="115" y="35" width="174" height="30" rx="4" fill="rgba(0, 98, 204, 0.09)" stroke="#0062CC" stroke-width="1.25"/>
+    <text x="202" y="54" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#0062CC">OT-CFM · 58.0M INT8</text>
+    <rect x="293" y="35" width="140" height="30" rx="4" fill="rgba(22, 101, 52, 0.09)" stroke="#166534" stroke-width="1.25"/>
+    <text x="363" y="54" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#166534">HiFT · 46.3M FP16</text>
+
+    <text x="0" y="85" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="500" fill="#525252">← Acoustic Per-Channel INT8 (4× smaller)</text>
+    <text x="436" y="85" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#166534">FP32 F0 · Zero Tremolo →</text>
+
+    <rect x="0" y="102" width="436" height="88" rx="8" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1.25"/>
+    <text x="14" y="123" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#383838">50 Hz 80-Mel · 10-Step Cosine Euler ODE (CFG 0.7)</text>
+    <g transform="translate(14, 136)"><rect x="0" y="0" width="34" height="22" rx="3" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/><text x="17.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#525252">t1</text><rect x="41" y="0" width="34" height="22" rx="3" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/><text x="58.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#525252">t2</text><rect x="82" y="0" width="34" height="22" rx="3" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/><text x="99.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#525252">t3</text><rect x="123" y="0" width="34" height="22" rx="3" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/><text x="140.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#525252">t4</text><rect x="164" y="0" width="34" height="22" rx="3" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/><text x="181.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#525252">t5</text><rect x="205" y="0" width="34" height="22" rx="3" fill="rgba(0, 98, 204, 0.09)" stroke="#0062CC" stroke-width="1"/><text x="222.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#0062CC">t6</text><rect x="246" y="0" width="34" height="22" rx="3" fill="rgba(0, 98, 204, 0.09)" stroke="#0062CC" stroke-width="1"/><text x="263.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#0062CC">t7</text><rect x="287" y="0" width="34" height="22" rx="3" fill="rgba(0, 98, 204, 0.09)" stroke="#0062CC" stroke-width="1"/><text x="304.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#0062CC">t8</text><rect x="328" y="0" width="34" height="22" rx="3" fill="rgba(0, 98, 204, 0.09)" stroke="#0062CC" stroke-width="1"/><text x="345.0" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#0062CC">t9</text><rect x="369" y="0" width="39" height="22" rx="3" fill="#0062CC" stroke="#0062CC" stroke-width="1"/><text x="388.5" y="15" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600" fill="#FFFFFF">t10</text></g>
+    <text x="14" y="179" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="500" fill="#525252">AbortSignal checked before every ODE step · instant barge-in</text>
+
+    <rect x="0" y="204" width="436" height="108" rx="8" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1.25"/>
+    <text x="14" y="225" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#383838">24 kHz Causal HiFTNet · PCM16</text>
+    <text x="422" y="225" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#166534">1st clause ~60–120 ms</text>
+    <line x1="14" y1="264" x2="422" y2="264" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1" stroke-dasharray="3 3"/>
+    <path d="M 14 264 L 32 264 L 40 252 L 48 276 L 56 244 L 64 284 L 72 240 L 80 288 L 88 250 L 96 278 L 104 258 L 116 264 L 130 264 L 138 246 L 146 282 L 154 236 L 162 292 L 170 238 L 178 290 L 186 248 L 194 280 L 202 254 L 210 272 L 218 264 L 234 264 L 242 248 L 250 280 L 258 240 L 266 286 L 274 242 L 282 284 L 290 252 L 298 276 L 306 260 L 318 264 L 332 264 L 340 244 L 348 284 L 356 238 L 364 290 L 372 250 L 380 278 L 388 258 L 396 270 L 406 264 L 422 264" fill="none" stroke="#0062CC" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+    <text x="14" y="301" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="500" fill="#525252">hop=480 · 24000 Hz · Dur Δ 0.0f · zero GAN instability</text>
+  </g>
+</svg>

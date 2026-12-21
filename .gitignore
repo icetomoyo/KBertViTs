@@ -58,3 +58,4 @@ private/
 .idea/
 .DS_Store
 Thumbs.db
+.vismith/captures/

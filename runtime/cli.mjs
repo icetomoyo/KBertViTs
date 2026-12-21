@@ -17,7 +17,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { createSynthesizer, encodeWavPcm16 } from "./src/index.mjs";
+import { SUPPORTED_PROVIDERS, createSynthesizer, encodeWavPcm16 } from "./src/index.mjs";
 
 const DEFAULT_BENCH_TEXT = "你好，欢迎使用 KBertViTs 语音合成引擎，API v0.1.39 准备就绪。";
 
@@ -34,7 +34,9 @@ synth options:
   --text <string>           Input ZH/EN text to synthesize (required)
   --out <wav>               Output WAV file path (required)
   --voice <id>              Speaker voice ID from speakers.json (default: default/first)
-  --provider <cpu|dml>      Execution provider: cpu or dml (default: cpu)
+  --provider <auto|cpu|dml|cuda|coreml>
+                            Execution provider with automatic CPU fallback (default: cpu; recommend auto)
+  --device-id <int>         Optional GPU adapter index >= 0 for dml/cuda (e.g. discrete GPU on laptops)
   --threads <int>           Optional ONNX Runtime intra-op thread count
   --length-scale <float>    Duration length scale > 0 (default: 1.0)
   --noise-scale <float>     Flow noise scale >= 0 (default: 0.667)
@@ -52,7 +54,9 @@ bench options:
   --model-dir <dir>         Exported KBertViTs model directory (required)
   --text <string>           Benchmark text (default built-in ZH/EN sentence)
   --voice <id>              Speaker voice ID from speakers.json
-  --provider <cpu|dml>      Execution provider: cpu or dml (default: cpu)
+  --provider <auto|cpu|dml|cuda|coreml>
+                            Execution provider with automatic CPU fallback (default: cpu; recommend auto)
+  --device-id <int>         Optional GPU adapter index >= 0 for dml/cuda
   --threads <int>           Optional ONNX Runtime intra-op thread count
   --runs <int>              Timed iterations >= 1 (default: 5)
   --warmup <int>            Warmup iterations >= 0 (default: 1)
@@ -69,6 +73,7 @@ const COMMON_OPTIONS = {
   text: { type: "string" },
   voice: { type: "string" },
   provider: { type: "string" },
+  "device-id": { type: "string" },
   threads: { type: "string" },
   "length-scale": { type: "string" },
   "noise-scale": { type: "string" },
@@ -126,8 +131,10 @@ function parseIntOpt(raw, name, fallback, { min = 0 } = {}) {
 
 function parseProvider(raw) {
   const value = (raw ?? "cpu").trim().toLowerCase();
-  if (value !== "cpu" && value !== "dml") {
-    throw new Error(`Unsupported --provider '${raw}'; expected 'cpu' or 'dml'`);
+  if (!SUPPORTED_PROVIDERS.includes(value)) {
+    throw new Error(
+      `Unsupported --provider '${raw}'; expected one of ${SUPPORTED_PROVIDERS.join(", ")}`,
+    );
   }
   return value;
 }
@@ -137,6 +144,10 @@ function parseCommonOptions(values) {
   if (!modelDir) throw new Error("Missing required option: --model-dir <dir>");
 
   const provider = parseProvider(values.provider);
+  const deviceId =
+    values["device-id"] !== undefined
+      ? parseIntOpt(values["device-id"], "device-id", undefined, { min: 0 })
+      : undefined;
   const intraOpNumThreads =
     values.threads !== undefined
       ? parseIntOpt(values.threads, "threads", undefined, { min: 1 })
@@ -165,6 +176,7 @@ function parseCommonOptions(values) {
   return {
     modelDir,
     provider,
+    deviceId,
     intraOpNumThreads,
     synthBaseOpts,
   };
@@ -221,7 +233,8 @@ async function handleSynth(rawArgs, io) {
     return 0;
   }
 
-  const { modelDir, provider, intraOpNumThreads, synthBaseOpts } = parseCommonOptions(values);
+  const { modelDir, provider, deviceId, intraOpNumThreads, synthBaseOpts } =
+    parseCommonOptions(values);
   const text = values.text;
   const outPath = values.out?.trim();
 
@@ -234,7 +247,7 @@ async function handleSynth(rawArgs, io) {
 
   let synth = null;
   try {
-    synth = await createSynthesizer({ modelDir, provider, intraOpNumThreads });
+    synth = await createSynthesizer({ modelDir, provider, deviceId, intraOpNumThreads });
     const voice = resolveVoice(synth, values.voice);
     const synthOpts = { voice, ...synthBaseOpts };
 
@@ -280,6 +293,7 @@ async function handleSynth(rawArgs, io) {
       wavBytes: wavBytes.byteLength,
       voice,
       provider: synth.provider,
+      deviceId: synth.deviceId,
       stream,
     };
 
@@ -311,7 +325,8 @@ async function handleBench(rawArgs, io) {
     return 0;
   }
 
-  const { modelDir, provider, intraOpNumThreads, synthBaseOpts } = parseCommonOptions(values);
+  const { modelDir, provider, deviceId, intraOpNumThreads, synthBaseOpts } =
+    parseCommonOptions(values);
   const text = values.text !== undefined ? values.text : DEFAULT_BENCH_TEXT;
   if (text.trim().length === 0) {
     throw new Error("Option --text must be non-empty");
@@ -322,7 +337,7 @@ async function handleBench(rawArgs, io) {
 
   let synth = null;
   try {
-    synth = await createSynthesizer({ modelDir, provider, intraOpNumThreads });
+    synth = await createSynthesizer({ modelDir, provider, deviceId, intraOpNumThreads });
     const voice = resolveVoice(synth, values.voice);
     const synthOpts = { voice, ...synthBaseOpts };
 
@@ -356,6 +371,7 @@ async function handleBench(rawArgs, io) {
       command: "bench",
       modelDir,
       provider: synth.provider,
+      deviceId: synth.deviceId,
       voice,
       runs,
       warmup,

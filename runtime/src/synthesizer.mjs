@@ -44,11 +44,127 @@ async function releaseSession(session) {
   }
 }
 
+export const SUPPORTED_PROVIDERS = Object.freeze(["auto", "cpu", "dml", "cuda", "coreml"]);
+
+function normalizeProvider(provider) {
+  if (typeof provider !== "string") {
+    throw new RangeError(
+      `Unsupported provider '${provider}'; expected one of ${SUPPORTED_PROVIDERS.join(", ")}`,
+    );
+  }
+  const normalized = provider.trim().toLowerCase();
+  if (!SUPPORTED_PROVIDERS.includes(normalized)) {
+    throw new RangeError(
+      `Unsupported provider '${provider}'; expected one of ${SUPPORTED_PROVIDERS.join(", ")}`,
+    );
+  }
+  return normalized;
+}
+
+function normalizeDeviceId(deviceId) {
+  if (deviceId === undefined || deviceId === null) {
+    return null;
+  }
+  if (typeof deviceId !== "number" || !Number.isSafeInteger(deviceId) || deviceId < 0) {
+    throw new RangeError(`Invalid deviceId '${deviceId}'; expected a non-negative integer`);
+  }
+  return deviceId;
+}
+
+/**
+ * Resolve ordered ONNX Runtime execution provider candidates for graceful hardware fallback.
+ *
+ * Each entry contains:
+ * - `provider`: canonical backend name (`"dml" | "cuda" | "coreml" | "cpu"`)
+ * - `ep`: value passed into `sessionOptions.executionProviders` (string or `{ name, deviceId }`)
+ * - `deviceId`: active numeric adapter ID for GPU backends (`dml` / `cuda`), or `null` for `cpu` / `coreml`
+ *
+ * @param {"auto" | "cpu" | "dml" | "cuda" | "coreml"} provider
+ * @param {{ deviceId?: number | null, platform?: string }} [options]
+ * @returns {Array<{ provider: "dml" | "cuda" | "coreml" | "cpu", ep: string | { name: string, deviceId: number }, deviceId: number | null }>}
+ */
+export function resolveProviderCandidates(
+  provider = "cpu",
+  { deviceId = null, platform = process.platform } = {},
+) {
+  const reqProvider = normalizeProvider(provider);
+  const devId = normalizeDeviceId(deviceId);
+  const cpuCandidate = { provider: "cpu", ep: "cpu", deviceId: null };
+
+  if (reqProvider === "cpu") {
+    return [cpuCandidate];
+  }
+
+  if (reqProvider === "auto") {
+    if (platform === "win32") {
+      if (devId !== null && devId !== 0) {
+        return [
+          { provider: "dml", ep: { name: "dml", deviceId: devId }, deviceId: devId },
+          { provider: "dml", ep: "dml", deviceId: 0 },
+          cpuCandidate,
+        ];
+      }
+      if (devId === 0) {
+        return [{ provider: "dml", ep: { name: "dml", deviceId: 0 }, deviceId: 0 }, cpuCandidate];
+      }
+      return [{ provider: "dml", ep: "dml", deviceId: 0 }, cpuCandidate];
+    }
+    if (platform === "linux") {
+      return [
+        devId !== null
+          ? { provider: "cuda", ep: { name: "cuda", deviceId: devId }, deviceId: devId }
+          : { provider: "cuda", ep: "cuda", deviceId: 0 },
+        cpuCandidate,
+      ];
+    }
+    // macOS (darwin) and other platforms conservatively default to CPU until CoreML
+    // dynamic-shape performance is benchmarked on real Apple Silicon hardware.
+    return [cpuCandidate];
+  }
+
+  if (reqProvider === "dml") {
+    if (devId !== null && devId !== 0) {
+      return [
+        { provider: "dml", ep: { name: "dml", deviceId: devId }, deviceId: devId },
+        { provider: "dml", ep: "dml", deviceId: 0 },
+        cpuCandidate,
+      ];
+    }
+    if (devId === 0) {
+      return [{ provider: "dml", ep: { name: "dml", deviceId: 0 }, deviceId: 0 }, cpuCandidate];
+    }
+    return [{ provider: "dml", ep: "dml", deviceId: 0 }, cpuCandidate];
+  }
+
+  if (reqProvider === "cuda") {
+    return [
+      devId !== null
+        ? { provider: "cuda", ep: { name: "cuda", deviceId: devId }, deviceId: devId }
+        : { provider: "cuda", ep: "cuda", deviceId: 0 },
+      cpuCandidate,
+    ];
+  }
+
+  // Explicit "coreml" -> fallback to CPU if unavailable
+  return [{ provider: "coreml", ep: "coreml", deviceId: null }, cpuCandidate];
+}
+
 async function createSessionsForProvider(
   ort,
-  { architecture, vitsPath, cfmEncoderPath, cfmEstimatorPath, hiftPath, bertPath, provider, intraOpNumThreads },
+  {
+    architecture,
+    vitsPath,
+    cfmEncoderPath,
+    cfmEstimatorPath,
+    hiftPath,
+    bertPath,
+    executionProvider,
+    providerName,
+    deviceId,
+    intraOpNumThreads,
+  },
 ) {
-  const sessionOptions = { executionProviders: [provider] };
+  const sessionOptions = { executionProviders: [executionProvider] };
   if (Number.isInteger(intraOpNumThreads) && intraOpNumThreads > 0) {
     sessionOptions.intraOpNumThreads = intraOpNumThreads;
   }
@@ -75,7 +191,8 @@ async function createSessionsForProvider(
       cfmEstimatorSession,
       hiftSession,
       bertSession,
-      activeProvider: provider,
+      activeProvider: providerName,
+      activeDeviceId: deviceId,
     };
   } catch (err) {
     await releaseSession(bertSession);
@@ -214,23 +331,25 @@ function parseSpeakers(rawSpeakers, speakerChannels, modelDir) {
  *
  * @param {{
  *   modelDir: string,
- *   provider?: "cpu" | "dml",
+ *   provider?: "auto" | "cpu" | "dml" | "cuda" | "coreml",
+ *   deviceId?: number | null,
  *   intraOpNumThreads?: number,
+ *   platform?: string,
  *   ort?: typeof import("onnxruntime-node"),
  * }} options
  */
 export async function createSynthesizer({
   modelDir,
   provider = "cpu",
+  deviceId = undefined,
   intraOpNumThreads,
+  platform = process.platform,
   ort: injectedOrt,
 } = {}) {
   if (!modelDir || typeof modelDir !== "string") {
     throw new TypeError("modelDir must be a non-empty directory path string");
   }
-  if (provider !== "cpu" && provider !== "dml") {
-    throw new RangeError(`Unsupported provider '${provider}'; expected 'cpu' or 'dml'`);
-  }
+  const candidates = resolveProviderCandidates(provider, { deviceId, platform });
 
   const configPath = join(modelDir, "config.json");
   const speakersPath = join(modelDir, "speakers.json");
@@ -295,6 +414,7 @@ export async function createSynthesizer({
   let hiftSession = null;
   let bertSession = null;
   let activeProvider = "cpu";
+  let activeDeviceId = null;
 
   const sessionPaths = {
     architecture: config.architecture,
@@ -306,33 +426,32 @@ export async function createSynthesizer({
     intraOpNumThreads,
   };
 
-  if (provider === "dml") {
+  let created = null;
+  let lastError = null;
+  for (const candidate of candidates) {
     try {
-      const created = await createSessionsForProvider(ort, { ...sessionPaths, provider: "dml" });
-      vitsSession = created.vitsSession;
-      cfmEncoderSession = created.cfmEncoderSession;
-      cfmEstimatorSession = created.cfmEstimatorSession;
-      hiftSession = created.hiftSession;
-      bertSession = created.bertSession;
-      activeProvider = created.activeProvider;
-    } catch {
-      const created = await createSessionsForProvider(ort, { ...sessionPaths, provider: "cpu" });
-      vitsSession = created.vitsSession;
-      cfmEncoderSession = created.cfmEncoderSession;
-      cfmEstimatorSession = created.cfmEstimatorSession;
-      hiftSession = created.hiftSession;
-      bertSession = created.bertSession;
-      activeProvider = created.activeProvider;
+      created = await createSessionsForProvider(ort, {
+        ...sessionPaths,
+        executionProvider: candidate.ep,
+        providerName: candidate.provider,
+        deviceId: candidate.deviceId,
+      });
+      break;
+    } catch (err) {
+      lastError = err;
     }
-  } else {
-    const created = await createSessionsForProvider(ort, { ...sessionPaths, provider: "cpu" });
-    vitsSession = created.vitsSession;
-    cfmEncoderSession = created.cfmEncoderSession;
-    cfmEstimatorSession = created.cfmEstimatorSession;
-    hiftSession = created.hiftSession;
-    bertSession = created.bertSession;
-    activeProvider = created.activeProvider;
   }
+  if (!created) {
+    throw lastError;
+  }
+
+  vitsSession = created.vitsSession;
+  cfmEncoderSession = created.cfmEncoderSession;
+  cfmEstimatorSession = created.cfmEstimatorSession;
+  hiftSession = created.hiftSession;
+  bertSession = created.bertSession;
+  activeProvider = created.activeProvider;
+  activeDeviceId = created.activeDeviceId;
 
   let closed = false;
 
@@ -787,6 +906,7 @@ export async function createSynthesizer({
   return {
     config,
     provider: activeProvider,
+    deviceId: activeDeviceId,
     hasBert: Boolean(bertSession),
     listVoices: () => [...voiceNames],
     synthesize,

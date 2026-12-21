@@ -19,6 +19,7 @@ from .cfm_trainer import preprocess_cfm_dataset, train_cfm_model
 from .manifest import ComplianceError, validate_manifest
 from .preprocess import preprocess_dataset
 from .trainer import train_model
+from .voice_prep import prepare_voice_manifest, strip_cfm_base_checkpoint
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -247,6 +248,75 @@ def build_parser() -> argparse.ArgumentParser:
     p_tcfm.add_argument("--seed", type=int, default=1234)
     p_tcfm.add_argument("--json", action="store_true")
 
+    # prepare-voice (AI-native folder -> compliant manifest.jsonl)
+    p_prep = sub.add_parser(
+        "prepare-voice",
+        help="Scan an authorized voice folder (wav+txt or transcripts) into a DATA_POLICY.md-validated manifest.jsonl.",
+    )
+    p_prep.add_argument("--audio-dir", required=True, help="Directory with .wav/.flac/.ogg audio files.")
+    p_prep.add_argument("--out", required=True, help="Output compliant manifest.jsonl path.")
+    p_prep.add_argument("--speaker", required=True, help="Target voice / speaker ID (e.g. my_voice).")
+    p_prep.add_argument("--source-id", required=True, help="Dataset or recording provenance identifier.")
+    p_prep.add_argument(
+        "--license",
+        required=True,
+        help="Permissive or cleared license (e.g. Commercial-Licensed, Apache-2.0, CC-BY-4.0, CC0-1.0).",
+    )
+    p_prep.add_argument(
+        "--provenance",
+        choices=("licensed_actor", "real_public", "synthetic_open"),
+        default="licensed_actor",
+        help="Data provenance class per DATA_POLICY.md (default: licensed_actor).",
+    )
+    p_prep.add_argument(
+        "--language",
+        choices=("auto", "zh", "en", "mix"),
+        default="auto",
+        help="Language tag or auto-detect per utterance (default: auto).",
+    )
+    p_prep.add_argument(
+        "--transcripts",
+        default=None,
+        help="Optional TSV / pipe-delimited / CSV / JSONL transcript file (falls back to <stem>.txt/.lab).",
+    )
+    p_prep.add_argument(
+        "--teacher-model",
+        default=None,
+        help="Required when --provenance synthetic_open (e.g. Qwen/Qwen3-TTS-12Hz-1.7B-Base).",
+    )
+    p_prep.add_argument(
+        "--anti-distill-free",
+        action="store_true",
+        help="Confirm open teacher license has no anti-distillation restriction.",
+    )
+    p_prep.add_argument(
+        "--relative-paths",
+        action="store_true",
+        help="Store audio_path relative to the output manifest directory when possible.",
+    )
+    p_prep.add_argument("--json", action="store_true")
+
+    # strip-base (export compact EMA-only v3 CFM checkpoint for community fine-tuning)
+    p_strip = sub.add_parser(
+        "strip-base",
+        help="Strip optimizer states from a v3 CFM checkpoint into a compact fine-tuning base .pt.",
+    )
+    p_strip.add_argument("--checkpoint", required=True, help="Source kbertvits_cfm_v3 checkpoint .pt.")
+    p_strip.add_argument("--out", required=True, help="Output stripped base checkpoint .pt.")
+    p_strip.add_argument(
+        "--dtype",
+        choices=("fp16", "fp32"),
+        default="fp16",
+        help="Weight storage dtype (mel_mean/mel_std stay FP32; default: fp16).",
+    )
+    p_strip.add_argument(
+        "--speakers",
+        default=None,
+        help="Optional comma-separated speaker names to retain in speaker_emb.weight.",
+    )
+    p_strip.add_argument("--no-ema", action="store_true", help="Use raw model weights instead of EMA.")
+    p_strip.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -401,16 +471,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "preprocess-cfm":
-        summary_pcfm = preprocess_cfm_dataset(
-            args.manifest,
-            args.cache_dir,
-            bert_model_or_path=args.bert,
-            runtime_dir=args.runtime_dir,
-            trim_silence=not args.no_trim_silence,
-            target_dbfs=args.target_dbfs,
-            device=args.device,
-            bert_batch_size=args.bert_batch_size,
-        )
+        try:
+            summary_pcfm = preprocess_cfm_dataset(
+                args.manifest,
+                args.cache_dir,
+                bert_model_or_path=args.bert,
+                runtime_dir=args.runtime_dir,
+                trim_silence=not args.no_trim_silence,
+                target_dbfs=args.target_dbfs,
+                device=args.device,
+                bert_batch_size=args.bert_batch_size,
+            )
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {"ok": False, "error": str(exc), "violations": exc.violations},
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
         if args.json:
             print(json.dumps(dataclasses.asdict(summary_pcfm), indent=2, ensure_ascii=False))
         else:
@@ -421,31 +504,44 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "train-cfm":
-        summary_tcfm = train_cfm_model(
-            args.cache_dir,
-            args.output_dir,
-            max_steps=args.max_steps,
-            batch_size=args.batch_size,
-            learning_rate=args.learning_rate,
-            weight_decay=args.weight_decay,
-            warmup_steps=args.warmup_steps,
-            min_lr_ratio=args.min_lr_ratio,
-            max_grad_norm=args.max_grad_norm,
-            ema_decay=args.ema_decay,
-            val_ratio=args.val_ratio,
-            eval_interval=args.eval_interval,
-            eval_samples=args.eval_samples,
-            save_interval=args.save_interval,
-            keep_last_checkpoints=args.keep_last_checkpoints,
-            num_workers=args.num_workers,
-            cache_in_memory=args.cache_in_memory,
-            hift_weights=args.hift_weights,
-            resume_from=args.resume_from,
-            finetune_from=args.finetune_from,
-            device=args.device,
-            amp=not args.no_amp,
-            seed=args.seed,
-        )
+        try:
+            summary_tcfm = train_cfm_model(
+                args.cache_dir,
+                args.output_dir,
+                max_steps=args.max_steps,
+                batch_size=args.batch_size,
+                learning_rate=args.learning_rate,
+                weight_decay=args.weight_decay,
+                warmup_steps=args.warmup_steps,
+                min_lr_ratio=args.min_lr_ratio,
+                max_grad_norm=args.max_grad_norm,
+                ema_decay=args.ema_decay,
+                val_ratio=args.val_ratio,
+                eval_interval=args.eval_interval,
+                eval_samples=args.eval_samples,
+                save_interval=args.save_interval,
+                keep_last_checkpoints=args.keep_last_checkpoints,
+                num_workers=args.num_workers,
+                cache_in_memory=args.cache_in_memory,
+                hift_weights=args.hift_weights,
+                resume_from=args.resume_from,
+                finetune_from=args.finetune_from,
+                device=args.device,
+                amp=not args.no_amp,
+                seed=args.seed,
+            )
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {"ok": False, "error": str(exc), "violations": exc.violations},
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
         if args.json:
             print(json.dumps(dataclasses.asdict(summary_tcfm), indent=2, ensure_ascii=False))
         else:
@@ -454,6 +550,62 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"amp={summary_tcfm.amp_dtype}): total={summary_tcfm.final_total_loss:.4f} "
                 f"cfm={summary_tcfm.final_cfm_loss:.4f} prior={summary_tcfm.final_prior_loss:.4f} "
                 f"dur={summary_tcfm.final_duration_loss:.4f} -> {summary_tcfm.latest_checkpoint}"
+            )
+        return 0
+
+    if args.command == "prepare-voice":
+        try:
+            summary_prep = prepare_voice_manifest(
+                args.audio_dir,
+                args.out,
+                speaker_id=args.speaker,
+                source_id=args.source_id,
+                license_name=args.license,
+                provenance=args.provenance,
+                language=args.language,
+                transcripts=args.transcripts,
+                teacher_model_id=args.teacher_model,
+                anti_distill_free=args.anti_distill_free,
+                relative_paths=args.relative_paths,
+            )
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {"ok": False, "error": str(exc), "violations": exc.violations},
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps({"ok": True, **dataclasses.asdict(summary_prep)}, indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Prepared compliant manifest: {summary_prep.written_records}/{summary_prep.total_audio_files} "
+                f"utterances for speaker={summary_prep.speaker_id} -> {summary_prep.manifest}"
+            )
+        return 0
+
+    if args.command == "strip-base":
+        spk_filter = (
+            [s.strip() for s in args.speakers.split(",") if s.strip()] if args.speakers else None
+        )
+        summary_strip = strip_cfm_base_checkpoint(
+            args.checkpoint,
+            args.out,
+            dtype=args.dtype,
+            speakers=spk_filter,
+            use_ema=not args.no_ema,
+        )
+        if args.json:
+            print(json.dumps(dataclasses.asdict(summary_strip), indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Stripped v3 CFM base checkpoint ({summary_strip.dtype}, {summary_strip.num_speakers} spks): "
+                f"{summary_strip.source_mb} MiB -> {summary_strip.out_mb} MiB ({summary_strip.out_checkpoint})"
             )
         return 0
 

@@ -207,6 +207,36 @@ test("Seam 5 (CLI): --help exits 0 and invalid arguments return non-zero with st
   assert.equal(helpRun.status, 0);
   assert.match(helpRun.stdout, /synth/);
   assert.match(helpRun.stdout, /bench/);
+  assert.match(helpRun.stdout, /--device-id/);
+  assert.match(helpRun.stdout, /auto\|cpu\|dml\|cuda\|coreml/);
+
+  // Valid cross-platform provider flags (--provider auto / cuda / coreml + --device-id)
+  const modelDir = join(dir, "model");
+  await writeMiniModelDir(modelDir, {
+    includeBert: true,
+    sampleRate: 24000,
+    hopLength: 16,
+    bertChannels: 8,
+    speakerChannels: 16,
+  });
+  const autoBench = runCliSubprocess([
+    "bench",
+    "--model-dir",
+    modelDir,
+    "--provider",
+    "auto",
+    "--device-id",
+    "0",
+    "--runs",
+    "1",
+    "--warmup",
+    "0",
+    "--json",
+  ]);
+  assert.equal(autoBench.status, 0, `bench --provider auto failed: ${autoBench.stderr}`);
+  const autoJson = JSON.parse(autoBench.stdout);
+  assert.ok(["dml", "cuda", "coreml", "cpu"].includes(autoJson.provider));
+  assert.ok(autoJson.deviceId === null || Number.isInteger(autoJson.deviceId));
 
   const badCases = [
     ["unknown-cmd"],
@@ -215,7 +245,9 @@ test("Seam 5 (CLI): --help exits 0 and invalid arguments return non-zero with st
     ["synth", "--text", "你好", "--out", join(dir, "a.wav")], // missing --model-dir
     ["bench"], // missing --model-dir
     ["bench", "--model-dir", dir, "--runs", "0"], // invalid runs
-    ["bench", "--model-dir", dir, "--provider", "cuda"], // invalid provider
+    ["bench", "--model-dir", dir, "--provider", "vulkan"], // invalid provider
+    ["bench", "--model-dir", dir, "--provider", "auto", "--device-id", "-1"], // invalid device-id
+    ["bench", "--model-dir", dir, "--provider", "auto", "--device-id", "abc"], // non-integer device-id
     ["bench", "--model-dir", join(dir, "missing-dir")], // missing dir on disk
   ];
 

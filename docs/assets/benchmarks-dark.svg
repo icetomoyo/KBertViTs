@@ -1,0 +1,121 @@
+<svg viewBox="0 0 1056 488" width="1056" height="488" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs v3 vs MOSS-TTS-Nano, Qwen3-TTS, and CosyVoice3 Benchmarks">
+  <rect x="0.5" y="0.5" width="1055" height="487" rx="12" fill="#161412" stroke="rgba(245, 243, 239, 0.24)" stroke-width="1"/>
+
+  <!-- LEFT PANEL: 4-Way Footprint & Same-Machine Latency -->
+  <g transform="translate(32, 28)">
+    <text x="0" y="16" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#F5F3EF">Desktop Footprint &amp; Speed: KBertViTs v3 vs Open-Source TTS</text>
+    <text x="0" y="36" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.2" font-weight="500" fill="#CBC4B8">Official/measured weights · Same-machine 4-prompt Node latency (lower is better)</text>
+
+    <!-- Block 1: 4-Way Footprint Landscape (Scale 0..3600 MiB = 528px) -->
+    <g transform="translate(0, 56)">
+      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#E4DFD6">1. Offline Footprint Landscape (0 – 3.6 GB Scale)</text>
+      <rect x="378" y="0" width="150" height="20" rx="4" fill="rgba(92, 230, 142, 0.14)"/>
+      <text x="453" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.8" font-weight="600" fill="#5CE68E">26× Smaller vs Cosy3</text>
+
+      <!-- KBertViTs: 133.8 / 3600 * 528 = 20px (min crisp bar 24px) -->
+      <rect x="0" y="26" width="528" height="22" rx="4" fill="#322D28"/>
+      <rect x="0" y="26" width="24" height="22" rx="4" fill="#E8AA68"/>
+      <text x="34" y="41" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#F5F3EF">KBertViTs v3 (110M · 0 Python) — 133.8 MiB (1×)</text>
+
+      <!-- MOSS-Nano: 375.9 / 3600 * 528 = 55px -->
+      <rect x="0" y="54" width="528" height="22" rx="4" fill="#322D28"/>
+      <rect x="0" y="54" width="55" height="22" rx="4" fill="#6E675E"/>
+      <text x="65" y="69" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="500" fill="#E4DFD6">MOSS-TTS-Nano-INT8 (AR) — 375.9 MiB (2.8×)</text>
+
+      <!-- Qwen3-TTS 0.6B Q8 + audio.cpp: 1687 / 3600 * 528 = 247px -->
+      <rect x="0" y="82" width="528" height="22" rx="4" fill="#322D28"/>
+      <rect x="0" y="82" width="247" height="22" rx="4" fill="#6E675E"/>
+      <text x="8" y="97" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#FFFFFF">Qwen3-TTS 0.6B Q8 + audio.cpp</text>
+      <text x="257" y="97" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#E4DFD6">1.65 GiB (12.6×)</text>
+
+      <!-- CosyVoice3-0.5B: 3480 / 3600 * 528 = 510px -->
+      <rect x="0" y="110" width="528" height="22" rx="4" fill="#322D28"/>
+      <rect x="0" y="110" width="510" height="22" rx="4" fill="#6E675E"/>
+      <text x="8" y="125" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#FFFFFF">Fun-CosyVoice3-0.5B (PyTorch) — ~3.4+ GB (~26×)</text>
+    </g>
+
+    <!-- Block 2: Same-Machine Latency -->
+    <g transform="translate(0, 210)">
+      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#E4DFD6">2. Same-Machine 4-Prompt Latency (4T CPU vs DML)</text>
+      <rect x="342" y="0" width="186" height="20" rx="4" fill="rgba(232, 170, 104, 0.16)"/>
+      <text x="435" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#E8AA68">6.9× DML · 1.55× CPU</text>
+
+      <!-- DirectML: 0.79 / 6.0 * 528 = 70 -->
+      <text x="0" y="38" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#F5F3EF">KBertViTs v3 · DirectML GPU</text>
+      <text x="528" y="38" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#E8AA68">0.79 s avg · 195 ms steady (31× RT)</text>
+      <rect x="0" y="44" width="528" height="14" rx="3" fill="#322D28"/>
+      <rect x="0" y="44" width="70" height="14" rx="3" fill="#E8AA68"/>
+
+      <!-- CPU 4T: 3.49 / 6.0 * 528 = 307 -->
+      <text x="0" y="76" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#F5F3EF">KBertViTs v3 · Pure CPU 4T</text>
+      <text x="528" y="76" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#E4DFD6">3.49 s avg (RTF 0.58 · 8T 2.1× RT)</text>
+      <rect x="0" y="82" width="528" height="14" rx="3" fill="#322D28"/>
+      <rect x="0" y="82" width="307" height="14" rx="3" fill="#F5F3EF" opacity="0.88"/>
+
+      <!-- MOSS CPU 4T: 5.42 / 6.0 * 528 = 477 -->
+      <text x="0" y="114" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="500" fill="#CBC4B8">MOSS-TTS-Nano-INT8 · CPU 4T (AR)</text>
+      <text x="528" y="114" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#CBC4B8">5.42 s avg (RTF 0.62 · CPU only)</text>
+      <rect x="0" y="120" width="528" height="14" rx="3" fill="#322D28"/>
+      <rect x="0" y="120" width="477" height="14" rx="3" fill="#6E675E"/>
+    </g>
+
+    <!-- Block 3: Pacing Stability -->
+    <g transform="translate(0, 362)">
+      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#E4DFD6">3. Pacing &amp; Duration Stability (Zero AR Drift)</text>
+      <rect x="0" y="24" width="528" height="58" rx="6" fill="#1F1C19" stroke="rgba(245, 243, 239, 0.24)" stroke-width="1"/>
+      <circle cx="16" cy="43" r="4" fill="#5CE68E"/>
+      <text x="28" y="47" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#F5F3EF">KBertViTs v3: 5.97 s mean (5.2–7.3 s crisp pacing)</text>
+      <circle cx="16" cy="67" r="4" fill="#6E675E"/>
+      <text x="28" y="71" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#CBC4B8">MOSS-Nano AR: 8.68 s mean (7.8–9.0 s, +45% drag)</text>
+    </g>
+  </g>
+
+  <!-- Vertical Divider -->
+  <line x1="588" y1="28" x2="588" y2="460" stroke="rgba(245, 243, 239, 0.24)" stroke-width="1.25"/>
+
+  <!-- RIGHT PANEL: 133.81 MiB Anatomy -->
+  <g transform="translate(616, 28)">
+    <text x="0" y="16" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#F5F3EF">133.81 MiB int8-hybrid Anatomy (109.9M Params)</text>
+    <text x="0" y="36" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.2" font-weight="500" fill="#CBC4B8">INT8 acoustic backbone + CosyVoice3 HiFTNet FP16/F0-FP32</text>
+
+    <g transform="translate(0, 64)">
+      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#F5F3EF">cfm_estimator.onnx (60.2M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#E8AA68">57.99 MiB · INT8</text>
+      <rect x="0" y="21" width="408" height="12" rx="3" fill="#322D28"/>
+      <rect x="0" y="21" width="177" height="12" rx="3" fill="#E8AA68"/>
+    </g>
+    <g transform="translate(0, 114)">
+      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#F5F3EF">hift_vocoder.onnx (20.8M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#5CE68E">46.34 MiB · FP16+F0</text>
+      <rect x="0" y="21" width="408" height="12" rx="3" fill="#322D28"/>
+      <rect x="0" y="21" width="141" height="12" rx="3" fill="#5CE68E"/>
+    </g>
+    <g transform="translate(0, 164)">
+      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#F5F3EF">modernbert.onnx (19.6M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#E4DFD6">19.02 MiB · INT8</text>
+      <rect x="0" y="21" width="408" height="12" rx="3" fill="#322D28"/>
+      <rect x="0" y="21" width="58" height="12" rx="3" fill="#E4DFD6"/>
+    </g>
+    <g transform="translate(0, 214)">
+      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#F5F3EF">cfm_encoder + meta (9.3M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#CBC4B8">10.46 MiB · INT8/JSON</text>
+      <rect x="0" y="21" width="408" height="12" rx="3" fill="#322D28"/>
+      <rect x="0" y="21" width="32" height="12" rx="3" fill="#CBC4B8"/>
+    </g>
+
+    <!-- Verified Engineering Receipts -->
+    <g transform="translate(0, 272)">
+      <rect x="0" y="0" width="408" height="36" rx="6" fill="#292521" stroke="rgba(245, 243, 239, 0.24)" stroke-width="1"/>
+      <text x="12" y="22" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#F5F3EF">PyTorch vs ORT Parity: Mel-L1 0.0235 · Dur Δ 0.0f</text>
+
+      <rect x="0" y="46" width="408" height="36" rx="6" fill="#1F1C19" stroke="rgba(245, 243, 239, 0.24)" stroke-width="1"/>
+      <text x="12" y="68" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#E4DFD6">First-Clause Stream: DML ~60–120 ms · CPU ~0.5–0.8 s</text>
+
+      <rect x="0" y="92" width="408" height="36" rx="6" fill="#1F1C19" stroke="rgba(245, 243, 239, 0.24)" stroke-width="1"/>
+      <text x="12" y="114" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#E4DFD6">Desktop Peak RSS: CPU 757–760 MiB · DirectML 808 MiB</text>
+
+      <rect x="0" y="138" width="408" height="36" rx="6" fill="rgba(92, 230, 142, 0.14)" stroke="#5CE68E" stroke-width="1"/>
+      <text x="12" y="160" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#5CE68E">Runtime: In-process Node ESM · 0 Python · 0 Sidecar</text>
+    </g>
+  </g>
+</svg>

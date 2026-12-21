@@ -12,11 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  SUPPORTED_PROVIDERS,
   alignBertFeatures,
   createSynthesizer,
   createTokenizerFromJson,
   encodeWavPcm16,
   loadTokenizer,
+  resolveProviderCandidates,
   textToPhones,
 } from "../src/index.mjs";
 import {
@@ -752,4 +754,264 @@ test("createSynthesizer provider='dml' attempts DML-only first, releases partial
   );
   const resB = await synthB.synthesize("你好", { noiseScale: 0, noiseScaleW: 0, sdpRatio: 0 });
   assert.deepEqual(resB.pcm, resA.pcm);
+});
+
+test("resolveProviderCandidates covers auto/explicit cross-platform chains and RangeError validation", () => {
+  assert.deepEqual(SUPPORTED_PROVIDERS, ["auto", "cpu", "dml", "cuda", "coreml"]);
+
+  // auto on win32
+  assert.deepEqual(
+    resolveProviderCandidates("auto", { platform: "win32" }),
+    [
+      { provider: "dml", ep: "dml", deviceId: 0 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+  assert.deepEqual(
+    resolveProviderCandidates("auto", { platform: "win32", deviceId: 1 }),
+    [
+      { provider: "dml", ep: { name: "dml", deviceId: 1 }, deviceId: 1 },
+      { provider: "dml", ep: "dml", deviceId: 0 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+  assert.deepEqual(
+    resolveProviderCandidates("auto", { platform: "win32", deviceId: 0 }),
+    [
+      { provider: "dml", ep: { name: "dml", deviceId: 0 }, deviceId: 0 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+
+  // auto on linux
+  assert.deepEqual(
+    resolveProviderCandidates("auto", { platform: "linux" }),
+    [
+      { provider: "cuda", ep: "cuda", deviceId: 0 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+  assert.deepEqual(
+    resolveProviderCandidates("auto", { platform: "linux", deviceId: 2 }),
+    [
+      { provider: "cuda", ep: { name: "cuda", deviceId: 2 }, deviceId: 2 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+
+  // auto on darwin -> conservative cpu
+  assert.deepEqual(
+    resolveProviderCandidates("auto", { platform: "darwin" }),
+    [{ provider: "cpu", ep: "cpu", deviceId: null }],
+  );
+
+  // explicit dml / cuda / coreml
+  assert.deepEqual(
+    resolveProviderCandidates("dml", { deviceId: 1 }),
+    [
+      { provider: "dml", ep: { name: "dml", deviceId: 1 }, deviceId: 1 },
+      { provider: "dml", ep: "dml", deviceId: 0 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+  assert.deepEqual(
+    resolveProviderCandidates("cuda", { deviceId: 0 }),
+    [
+      { provider: "cuda", ep: { name: "cuda", deviceId: 0 }, deviceId: 0 },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+  assert.deepEqual(
+    resolveProviderCandidates("coreml"),
+    [
+      { provider: "coreml", ep: "coreml", deviceId: null },
+      { provider: "cpu", ep: "cpu", deviceId: null },
+    ],
+  );
+
+  // Invalid provider & deviceId throw RangeError
+  for (const badProvider of ["vulkan", "", "gpu", 123, null]) {
+    assert.throws(() => resolveProviderCandidates(badProvider), RangeError);
+  }
+  for (const badDev of [-1, 1.5, NaN, Infinity, "0", true]) {
+    assert.throws(() => resolveProviderCandidates("auto", { deviceId: badDev }), RangeError);
+  }
+});
+
+test("createSynthesizer cross-platform auto/cuda/coreml fallback chains and session cleanup", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "kbertvits-xp-ep-"));
+  const synths = [];
+  t.after(async () => {
+    for (const s of synths) {
+      await s?.close();
+    }
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const fullDir = join(dir, "full");
+  await writeMiniModelDir(fullDir, { includeBert: true, hopLength: 16, bertChannels: 8, speakerChannels: 16 });
+  const realOrt = await import("onnxruntime-node");
+
+  function makeMockOrt({ failPredicate, partialFailPredicate }) {
+    const attempts = [];
+    let releasedPartialCount = 0;
+    const ort = {
+      Tensor: realOrt.Tensor,
+      InferenceSession: {
+        async create(modelPath, options) {
+          const ep = options.executionProviders[0];
+          attempts.push({ modelPath, ep });
+          if (failPredicate?.(ep, modelPath)) {
+            throw new Error(`Simulated EP failure for ${JSON.stringify(ep)}`);
+          }
+          if (partialFailPredicate?.(ep, modelPath)) {
+            throw new Error(`Simulated partial EP failure on ${modelPath}`);
+          }
+          const realSession = await realOrt.InferenceSession.create(modelPath, {
+            executionProviders: ["cpu"],
+          });
+          return {
+            run: (...args) => realSession.run(...args),
+            async release() {
+              if (ep !== "cpu") releasedPartialCount += 1;
+              await realSession.release();
+            },
+          };
+        },
+      },
+    };
+    return { ort, attempts, getReleasedPartialCount: () => releasedPartialCount };
+  }
+
+  // 1. win32 auto with deviceId=1: discrete DML (partial fail) -> default DML (fail) -> CPU
+  const mWin3Tier = makeMockOrt({
+    partialFailPredicate: (ep, p) => typeof ep === "object" && ep.name === "dml" && ep.deviceId === 1 && p.endsWith("modernbert.onnx"),
+    failPredicate: (ep) => ep === "dml",
+  });
+  const sWinCpu = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "auto",
+    deviceId: 1,
+    platform: "win32",
+    ort: mWin3Tier.ort,
+  });
+  synths.push(sWinCpu);
+  assert.equal(sWinCpu.provider, "cpu");
+  assert.equal(sWinCpu.deviceId, null);
+  assert.equal(mWin3Tier.getReleasedPartialCount(), 1, "partial discrete DML session must be released");
+  assert.deepEqual(
+    mWin3Tier.attempts.map((a) => a.ep),
+    [
+      { name: "dml", deviceId: 1 },
+      { name: "dml", deviceId: 1 },
+      "dml",
+      "cpu",
+      "cpu",
+    ],
+  );
+
+  // 2. win32 auto with deviceId=1: discrete DML fails -> default DML succeeds (deviceId=0)
+  const mWinTier2 = makeMockOrt({
+    failPredicate: (ep) => typeof ep === "object" && ep.name === "dml" && ep.deviceId === 1,
+  });
+  const sWinIgpu = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "auto",
+    deviceId: 1,
+    platform: "win32",
+    ort: mWinTier2.ort,
+  });
+  synths.push(sWinIgpu);
+  assert.equal(sWinIgpu.provider, "dml");
+  assert.equal(sWinIgpu.deviceId, 0);
+  assert.deepEqual(
+    mWinTier2.attempts.map((a) => a.ep),
+    [{ name: "dml", deviceId: 1 }, "dml", "dml"],
+  );
+
+  // 3. linux auto: CUDA succeeds with explicit deviceId=1
+  const mLinuxOk = makeMockOrt({});
+  const sLinuxCuda = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "auto",
+    deviceId: 1,
+    platform: "linux",
+    ort: mLinuxOk.ort,
+  });
+  synths.push(sLinuxCuda);
+  assert.equal(sLinuxCuda.provider, "cuda");
+  assert.equal(sLinuxCuda.deviceId, 1);
+  assert.deepEqual(
+    mLinuxOk.attempts.map((a) => a.ep),
+    [
+      { name: "cuda", deviceId: 1 },
+      { name: "cuda", deviceId: 1 },
+    ],
+  );
+
+  // 4. linux auto: CUDA fails -> CPU fallback
+  const mLinuxFb = makeMockOrt({
+    failPredicate: (ep) => ep === "cuda",
+  });
+  const sLinuxCpu = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "auto",
+    platform: "linux",
+    ort: mLinuxFb.ort,
+  });
+  synths.push(sLinuxCpu);
+  assert.equal(sLinuxCpu.provider, "cpu");
+  assert.equal(sLinuxCpu.deviceId, null);
+  assert.deepEqual(mLinuxFb.attempts.map((a) => a.ep), ["cuda", "cpu", "cpu"]);
+
+  // 5. darwin auto: directly CPU (never attempts coreml)
+  const mDarwin = makeMockOrt({});
+  const sDarwin = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "auto",
+    platform: "darwin",
+    ort: mDarwin.ort,
+  });
+  synths.push(sDarwin);
+  assert.equal(sDarwin.provider, "cpu");
+  assert.equal(sDarwin.deviceId, null);
+  assert.deepEqual(mDarwin.attempts.map((a) => a.ep), ["cpu", "cpu"]);
+
+  // 6. explicit coreml: success AND failure fallback to CPU
+  const mCoremlOk = makeMockOrt({});
+  const sCoremlOk = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "coreml",
+    platform: "darwin",
+    ort: mCoremlOk.ort,
+  });
+  synths.push(sCoremlOk);
+  assert.equal(sCoremlOk.provider, "coreml");
+  assert.equal(sCoremlOk.deviceId, null);
+  assert.deepEqual(mCoremlOk.attempts.map((a) => a.ep), ["coreml", "coreml"]);
+
+  const mCoremlFb = makeMockOrt({
+    partialFailPredicate: (ep, p) => ep === "coreml" && p.endsWith("modernbert.onnx"),
+  });
+  const sCoremlFb = await createSynthesizer({
+    modelDir: fullDir,
+    provider: "coreml",
+    platform: "darwin",
+    ort: mCoremlFb.ort,
+  });
+  synths.push(sCoremlFb);
+  assert.equal(sCoremlFb.provider, "cpu");
+  assert.equal(sCoremlFb.deviceId, null);
+  assert.equal(mCoremlFb.getReleasedPartialCount(), 1, "partial coreml session must be released");
+  assert.deepEqual(mCoremlFb.attempts.map((a) => a.ep), ["coreml", "coreml", "cpu", "cpu"]);
+
+  // 7. Invalid provider or deviceId throws RangeError immediately
+  await assert.rejects(
+    () => createSynthesizer({ modelDir: fullDir, provider: "vulkan", ort: mDarwin.ort }),
+    RangeError,
+  );
+  await assert.rejects(
+    () => createSynthesizer({ modelDir: fullDir, provider: "auto", deviceId: -1, ort: mDarwin.ort }),
+    RangeError,
+  );
 });

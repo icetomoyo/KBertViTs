@@ -43,62 +43,100 @@
 
 ### 2.1 运行位置：放进常驻 Worker，复用预加载的 `onnxruntime-node`
 
-KBot 已有 `product/workbench/desktop/voice-inference-worker.mjs`（与 `local-tts-models.mjs` / `local-tts-adapter.mjs`）：
-- **Windows 关键注意点**：KBot 同时使用 `onnxruntime-node` 与 `sherpa-onnx-node`。务必按 `voice-inference-worker.mjs` 既有约定，在创建合成器前先调用 `await ensureOnnxRuntimePreloaded()`，并将加载好的 `ort` 模块通过 `createSynthesizer({ ..., ort })` 注入，避免 Windows DLL 冲突。
+KBot 已有 `product/workbench/desktop/voice-tts-worker.mjs` / `voice-inference-worker.mjs`（与 `local-tts-models.mjs` / `local-tts-adapter.mjs`）：
+- **推荐默认 `provider: 'auto'`**：`@kbertvits/runtime` 已内置跨平台硬件加速与无感回落链（全部自动释放半途失败的 ORT Session，零句柄泄漏）：
+  - **Windows (`win32`)**：若传入非 0 `deviceId`（双显卡本独显索引），按 **`dml(deviceId)`（独显）→ `dml`（核显/默认适配器）→ `cpu`** 三级自动降级；未传 `deviceId` 时按 **`dml` → `cpu`** 自动降级（免装 CUDA，支持 NVIDIA / AMD / Intel 核显与独显）。
+  - **Linux (`linux`)**：按 **`cuda`（需本机安装 CUDA / cuDNN 运行库）→ `cpu`** 自动降级。
+  - **macOS (`darwin`)**：`auto` 默认保守走 **`cpu`**（动态 shape 模型在 CoreML 上尚未经 Mac 实机测速，避免编译抖动拖慢首包）；需要实验性测试可显式传 `provider: 'coreml'`（失败自动回落 `cpu`）。
+- **Windows 双显卡本优先识别独显（零额外原生依赖）**：Electron 主进程可通过内置 `await app.getGPUInfo('basic')` 读取 `gpuDevice` 列表，优先挑出 NVIDIA (`0x10de`) / AMD 独显 (`0x1002`) 或高配 Intel Arc 对应的适配器索引作为 `deviceId` 透传给 `voice-tts-worker.mjs`，其余三级降级全权交给 `@kbertvits/runtime`。
+- **Windows 关键注意点**：KBot 同时使用 `onnxruntime-node` 与 `sherpa-onnx-node`。务必按既有约定，在创建合成器前先调用 `await ensureOnnxRuntimePreloaded()`，并将加载好的 `ort` 模块通过 `createSynthesizer({ ..., ort })` 注入，避免 Windows DLL 冲突。
 - **单实例复用**：保持 1 个常驻 `synthesizer` 实例跨句复用（会话初始化 ~1–2s，后续每句直接推理），切模型或进程退出前务必 `await synth.close()` 释放全部 4 个 ORT Session 句柄（防止 Windows 退出挂起或文件锁 `EBUSY`）。
 - **模型目录寻址**：对齐 `kvoice-hybrid-runtime.mjs` 约定：
   - 打包态：`join(process.resourcesPath, 'models', 'kbertvits-v3-4spk')`（或用户下载目录）
   - 开发态：`join(workbenchDir, 'models', 'kbertvits-v3-4spk')` / 环境变量 `KBOT_KBERTVITS_MODEL_DIR`
 
-### 2.2 最小接入代码示例
+### 2.2 最小接入代码示例（含双显卡识别与首次推理老驱动兜底）
 
 ```js
+// [主进程 Electron] 零额外依赖探测 Windows 双显卡独显索引（可选）
+export async function pickPreferredWindowsDeviceId(app) {
+  if (process.platform !== 'win32') return undefined;
+  try {
+    const info = await app.getGPUInfo('basic');
+    const devices = Array.isArray(info?.gpuDevice) ? info.gpuDevice : [];
+    // 优先匹配 NVIDIA (0x10de) / AMD (0x1002) 独立显卡，忽略微软基础渲染器 (0x1414)
+    const idx = devices.findIndex((d) => d?.vendorId === 0x10de || d?.vendorId === 0x1002);
+    return idx >= 0 ? idx : undefined;
+  } catch {
+    return undefined;
+  }
+}
+```
+
+```js
+// [voice-tts-worker.mjs] 跨平台 auto 加速 + 极端老核显驱动运行时兜底
 import { createSynthesizer, encodeWavPcm16 } from '@kbertvits/runtime';
 import { ensureOnnxRuntimePreloaded } from './smart-turn-runtime.mjs';
 
-// 1. 启动/懒加载（Windows 优先 DirectML，不可用自动无感回落 CPU）
 const ort = await ensureOnnxRuntimePreloaded(); // 或直接 import('onnxruntime-node')
-const synth = await createSynthesizer({
+let synth = await createSynthesizer({
   modelDir,
-  provider: process.platform === 'win32' ? 'dml' : 'cpu',
+  provider: 'auto',     // 推荐默认：Win(独显→核显→CPU) / Linux(CUDA→CPU) / macOS(CPU)
+  deviceId,             // 可选：主进程传入的独显索引，未传走系统默认适配器
   intraOpNumThreads: 4, // 纯 CPU 推荐 4~8；避免全核心争抢
   ort,
 });
 
 // synth.listVoices() -> ['kbot_lin', 'kbot_mio', 'kbot_chen', 'kbot_su']
-// synth.provider     -> 'dml' 或 'cpu'
+// synth.provider     -> 'dml' | 'cuda' | 'coreml' | 'cpu'
+// synth.deviceId     -> 生效的 GPU 索引（CPU / CoreML 为 null）
 
-// 2. 流式按句合成 + 支持用户随时打断（Barge-in）
+let firstInferVerified = false;
+
+// 流式按句合成 + 支持用户随时打断（Barge-in）+ 首次推理老驱动自动降级 CPU 重试
 export async function speakStream(text, { voice = 'kbot_lin', signal, onAudioChunk }) {
-  for await (const chunk of synth.synthesizeStream(text, {
-    voice,
-    lengthScale: 1.0, // 语速：>1 变慢，<1 变快
-    // 以下 3 项省略时自动读取 config.json 默认值（nSteps=10, cfgScale=0.7, temperature=0.667）
-    // nSteps: 10,     // 纯 CPU 极端低配机可降到 8（提速 ~10%，音质几乎无损）
-    // cfgScale: 0.7,
-    // temperature: 0.667,
-    signal, // AbortSignal：在句间与每一步 ODE 迭代前都会检查，瞬时中止
-  })) {
-    // chunk.pcm: Float32Array (mono, 24000 Hz, [-1, 1])
-    // chunk.sampleRate: 24000
-    // 如需 PCM16 WAV Buffer 直接喂给播放管线：
-    const wavBuffer = encodeWavPcm16(chunk.pcm, chunk.sampleRate);
-    await onAudioChunk({
-      wavBuffer,
-      pcm: chunk.pcm,
-      sampleRate: chunk.sampleRate,
-      clause: chunk.clause,
-      index: chunk.index,
-      total: chunk.total,
-      durationSec: chunk.durationSec,
-      inferSec: chunk.inferSec,
-    });
+  const runOnce = async () => {
+    for await (const chunk of synth.synthesizeStream(text, {
+      voice,
+      lengthScale: 1.0, // 语速：>1 变慢，<1 变快
+      // 以下 3 项省略时自动读取 config.json 默认值（nSteps=10, cfgScale=0.7, temperature=0.667）
+      // nSteps: 10,     // 纯 CPU 极端低配机可降到 8（提速 ~10%，音质几乎无损）
+      // cfgScale: 0.7,
+      // temperature: 0.667,
+      signal, // AbortSignal：在句间与每一步 ODE 迭代前都会检查，瞬时中止
+    })) {
+      firstInferVerified = true;
+      const wavBuffer = encodeWavPcm16(chunk.pcm, chunk.sampleRate);
+      await onAudioChunk({
+        wavBuffer,
+        pcm: chunk.pcm,
+        sampleRate: chunk.sampleRate,
+        clause: chunk.clause,
+        index: chunk.index,
+        total: chunk.total,
+        durationSec: chunk.durationSec,
+        inferSec: chunk.inferSec,
+      });
+    }
+  };
+
+  try {
+    await runOnce();
+  } catch (err) {
+    // 极端老核显驱动可能 Session 创建成功但首次 run 报错：立即重建为纯 CPU 重试，保证 100% 不哑火
+    if (!firstInferVerified && synth.provider !== 'cpu' && !signal?.aborted) {
+      await synth.close();
+      synth = await createSynthesizer({ modelDir, provider: 'cpu', intraOpNumThreads: 4, ort });
+      await runOnce();
+      return;
+    }
+    throw err;
   }
 }
 
-// 3. 退出/卸载时释放 ORT Session
+// 退出/卸载时释放 ORT Session
 export async function disposeTts() {
-  await synth.close();
+  await synth?.close();
 }
 ```
 
@@ -124,14 +162,14 @@ export async function disposeTts() {
 集成前可在任意终端直接跑通以下两条命令验证模型包与运行时健康：
 
 ```powershell
-# 1. 合成 24 kHz WAV
+# 1. 合成 24 kHz WAV（推荐 --provider auto 自动硬件加速并回落 CPU；双显卡本可加 --device-id 1）
 node C:\Works\GitProj\KodaX-Voice\KBertViTs\runtime\cli.mjs synth `
   --model-dir C:\Works\GitProj\KodaX-Voice\KBertViTs\exports\kbot_4spk_v3_onnx `
-  --provider dml --voice kbot_lin `
+  --provider auto --voice kbot_lin `
   --text "你好，本地离线语音引擎已经就绪，API v3.0 准备完毕。" `
   --out kbot_smoke.wav --json
 
-# 2. 基准测速（可分别测 --provider dml 与 --provider cpu --threads 4）
+# 2. 基准测速（可测 --provider auto / dml / cuda / coreml / cpu）
 node C:\Works\GitProj\KodaX-Voice\KBertViTs\runtime\cli.mjs bench `
   --model-dir C:\Works\GitProj\KodaX-Voice\KBertViTs\exports\kbot_4spk_v3_onnx `
   --provider cpu --threads 4 --runs 3 --warmup 1 --json

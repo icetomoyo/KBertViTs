@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KBertViTs v3 — README / HuggingFace / ModelScope 视觉设计预览</title>
+<style>
+  :root {
+    --font-sans: "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-display: "Inter", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+    /* Default: Light Swiss Mono (#3 Assigned) */
+    --page-bg: #FAFAFA;
+    --surface: #FFFFFF;
+    --surface-subtle: #F4F4F5;
+    --surface-raised: #FFFFFF;
+    --border: rgba(0, 0, 0, 0.10);
+    --border-soft: rgba(0, 0, 0, 0.06);
+    --ink-1: #171717;
+    --ink-2: #404040;
+    --ink-3: #525252;
+    --ink-4: #666666;
+    --primary: #171717;
+    --on-primary: #FFFFFF;
+    --accent: #0062CC;
+    --accent-soft: rgba(0, 98, 204, 0.08);
+    --on-accent: #FFFFFF;
+    --success: #166534;
+    --success-soft: rgba(22, 101, 52, 0.09);
+    --warning: #92400E;
+    --danger: #B91C1C;
+    --danger-soft: rgba(185, 28, 28, 0.08);
+    --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.03);
+    --svg-bg: #FFFFFF;
+    --svg-panel: #FAFAFA;
+    --svg-well: #F4F4F5;
+    --svg-grid: rgba(0, 0, 0, 0.07);
+    --svg-stroke: rgba(0, 0, 0, 0.24);
+    --svg-stroke-strong: rgba(0, 0, 0, 0.38);
+    --svg-bar-track: #E4E4E7;
+    --bar-bg: rgba(255, 255, 255, 0.94);
+    --bar-border: rgba(0, 0, 0, 0.10);
+  }
+
+  body[data-theme="dark-cobalt"] {
+    --page-bg: #050608;
+    --surface: #13151A;
+    --surface-subtle: #0C0D11;
+    --surface-raised: #1F222A;
+    --border: rgba(255, 255, 255, 0.18);
+    --border-soft: rgba(255, 255, 255, 0.10);
+    --ink-1: #F5F7FA;
+    --ink-2: #D6DCE6;
+    --ink-3: #B4BAC6;
+    --ink-4: #A2AAB8;
+    --primary: #5C9DFF;
+    --on-primary: #050608;
+    --accent: #5C9DFF;
+    --accent-soft: rgba(92, 157, 255, 0.14);
+    --on-accent: #050608;
+    --success: #4ADE80;
+    --success-soft: rgba(74, 222, 128, 0.13);
+    --warning: #FBBF24;
+    --danger: #F87171;
+    --danger-soft: rgba(248, 113, 113, 0.14);
+    --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+    --svg-bg: #0D0F14;
+    --svg-panel: #151821;
+    --svg-well: #1C202B;
+    --svg-grid: rgba(255, 255, 255, 0.08);
+    --svg-stroke: rgba(255, 255, 255, 0.22);
+    --svg-stroke-strong: rgba(255, 255, 255, 0.34);
+    --svg-bar-track: #252A36;
+    --bar-bg: rgba(12, 13, 17, 0.94);
+    --bar-border: rgba(255, 255, 255, 0.16);
+  }
+
+  body[data-theme="dark-charcoal"] {
+    --page-bg: #12110F;
+    --surface: #1B1917;
+    --surface-subtle: #161513;
+    --surface-raised: #262320;
+    --border: rgba(245, 243, 239, 0.16);
+    --border-soft: rgba(245, 243, 239, 0.09);
+    --ink-1: #F5F3EF;
+    --ink-2: #DBD6CC;
+    --ink-3: #B8B1A4;
+    --ink-4: #A69E91;
+    --primary: #E09B58;
+    --on-primary: #12110F;
+    --accent: #E09B58;
+    --accent-soft: rgba(224, 155, 88, 0.15);
+    --on-accent: #12110F;
+    --success: #4ADE80;
+    --success-soft: rgba(74, 222, 128, 0.12);
+    --warning: #FBBF24;
+    --danger: #F87171;
+    --danger-soft: rgba(248, 113, 113, 0.13);
+    --shadow-card: none;
+    --svg-bg: #161412;
+    --svg-panel: #1F1C19;
+    --svg-well: #292521;
+    --svg-grid: rgba(245, 243, 239, 0.08);
+    --svg-stroke: rgba(245, 243, 239, 0.22);
+    --svg-stroke-strong: rgba(245, 243, 239, 0.34);
+    --svg-bar-track: #312C27;
+    --bar-bg: rgba(18, 17, 15, 0.94);
+    --bar-border: rgba(245, 243, 239, 0.16);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--page-bg);
+    color: var(--ink-1);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    text-underline-offset: 3px;
+  }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Studio Bar */
+  .studio-bar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bar-bg);
+    border-bottom: 1px solid var(--bar-border);
+    padding: 10px 20px;
+  }
+  .studio-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .studio-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+    color: var(--ink-1);
+    margin: 0;
+  }
+  .studio-pill {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+  }
+  .controls-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+  .seg-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn:hover {
+    color: var(--ink-1);
+    background: var(--surface);
+  }
+  .seg-btn.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+    font-weight: 600;
+  }
+
+  /* Main Container */
+  .shell {
+    max-width: 1120px;
+    margin: 24px auto 56px;
+    padding: 0 20px;
+  }
+  .surface-frame {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+  .frame-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--ink-2);
+    flex-wrap: wrap;
+  }
+  .frame-path {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    color: var(--ink-1);
+  }
+  .frame-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+  .dot-live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+    display: inline-block;
+  }
+  .doc-body {
+    padding: 28px 32px 36px;
+  }
+
+  /* Badges & Nav Strip */
+  .badge-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 18px 0 14px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 500;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    line-height: 1;
+  }
+  .badge-k {
+    padding: 5px 8px;
+    background: var(--surface-subtle);
+    color: var(--ink-2);
+  }
+  .badge-v {
+    padding: 5px 9px;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .badge-v.accent {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .badge-v.success {
+    background: var(--success);
+    color: #FFFFFF;
+  }
+  body[data-theme^="dark"] .badge-v.success {
+    color: #050608;
+  }
+
+  .subnav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--ink-3);
+    margin-bottom: 20px;
+  }
+  .subnav strong { color: var(--ink-1); font-weight: 600; }
+
+  .lead {
+    font-size: 15px;
+    color: var(--ink-2);
+    margin: 0 0 20px;
+  }
+  .lead strong { color: var(--ink-1); font-weight: 600; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-soft);
+    color: var(--ink-1);
+  }
+
+  /* Hairline Metric Rail (No card-in-card!) */
+  .kpi-rail {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    margin: 20px 0 28px;
+  }
+  .kpi-cell {
+    padding: 16px 16px;
+    border-right: 1px solid var(--border-soft);
+  }
+  .kpi-cell:last-child { border-right: none; }
+  .kpi-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+    margin-bottom: 4px;
+  }
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-1);
+    line-height: 1.25;
+  }
+  .kpi-val.accent { color: var(--accent); }
+  .kpi-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-4);
+    margin-top: 4px;
+  }
+
+  /* Headings & Sections */
+  h2.sec-h {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-1);
+    margin: 30px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  p.sec-p {
+    margin: 0 0 16px;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+
+  .svg-stage {
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--svg-bg);
+    margin: 12px 0 18px;
+  }
+  .svg-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Tables */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    margin: 14px 0 20px;
+  }
+  table.spec-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.spec-tbl th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--ink-2);
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+    white-space: nowrap;
+  }
+  table.spec-tbl td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    color: var(--ink-2);
+    vertical-align: middle;
+  }
+  table.spec-tbl th.num, table.spec-tbl td.num {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  table.spec-tbl td strong { color: var(--ink-1); font-weight: 600; }
+
+  /* Code Blocks */
+  pre.code-blk {
+    margin: 12px 0 18px;
+    padding: 14px 16px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-1);
+  }
+  .code-cm { color: var(--ink-4); }
+  .code-kw { color: var(--accent); font-weight: 600; }
+
+  /* Platform-Specific Chrome (HF & ModelScope) */
+  .hub-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 16px;
+  }
+  .hub-tag {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--ink-2);
+  }
+  .hub-tag.ok {
+    background: var(--success-soft);
+    color: var(--success);
+    border-color: transparent;
+  }
+  .hub-tag.hl {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: transparent;
+  }
+
+  /* Audio Audition Rows (HF / ModelScope Model Card) */
+  .audition-list {
+    border-top: 1px solid var(--border);
+    margin: 14px 0 22px;
+  }
+  .audition-row {
+    display: grid;
+    grid-template-columns: 150px 1fr 220px;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 10px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .voice-id {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-1);
+  }
+  .voice-role {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .sample-text {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+  .player-mock {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+  .play-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--on-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .wave-mini {
+    flex: 1;
+    height: 16px;
+  }
+  .dur-txt {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .callout {
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    font-size: 13.5px;
+    color: var(--ink-2);
+    margin: 14px 0 20px;
+  }
+  .callout strong { color: var(--ink-1); }
+
+  .view-panel { display: none; }
+  .view-panel.active { display: block; }
+
+  @media (max-width: 760px) {
+    .studio-bar { padding: 10px 12px; }
+    .seg-btn { min-height: 44px; padding: 8px 10px; font-size: 12.5px; }
+    .shell { padding: 0 12px; margin-top: 14px; }
+    .doc-body { padding: 18px 16px 24px; }
+    .kpi-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-cell { border-bottom: 1px solid var(--border-soft); }
+    .subnav { gap: 4px; }
+    .subnav a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 8px;
+    }
+    .audition-row { grid-template-columns: 1fr; gap: 8px; }
+  }
+</style>
+</head>
+<body data-theme="light">
+
+<header class="studio-bar" role="banner">
+  <div class="studio-inner">
+    <h1 class="studio-title">
+      <span>KBertViTs v3 视觉设计总览</span>
+      <span class="studio-pill">Vismith · #3 瑞士声学白皮书</span>
+    </h1>
+    <div class="controls-group">
+      <div class="seg-group" role="tablist" aria-label="发布平台预览">
+        <button type="button" class="seg-btn active" data-view="github" role="tab" aria-selected="true">GitHub README</button>
+        <button type="button" class="seg-btn" data-view="hf" role="tab" aria-selected="false">HuggingFace</button>
+        <button type="button" class="seg-btn" data-view="modelscope" role="tab" aria-selected="false">ModelScope</button>
+      </div>
+      <div class="seg-group" role="group" aria-label="配色主题方案">
+        <button type="button" class="seg-btn active" data-theme-btn="light">浅色 #3 瑞士白</button>
+        <button type="button" class="seg-btn" data-theme-btn="dark-cobalt">深色 A 电光蓝</button>
+        <button type="button" class="seg-btn" data-theme-btn="dark-charcoal">深色 B 暖炭铜</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="shell">
+
+  <!-- ==================== VIEW 1: GITHUB README ==================== -->
+  <section id="view-github" class="view-panel active" aria-label="GitHub README 预览">
+    <article class="surface-frame">
+      <div class="frame-header">
+        <div class="frame-path">
+          <span>icetomoyo / KBertViTs</span>
+          <span>/</span>
+          <span>README.md · README.zh-CN.md</span>
+        </div>
+        <div class="frame-meta">
+          <span class="dot-live" aria-hidden="true"></span>
+          <span>MPL-2.0 · v3 OT-CFM + HiFTNet</span>
+        </div>
+      </div>
+
+      <div class="doc-body">
+        <!-- SVG 1: HERO BANNER -->
+        <div class="svg-stage">
+          <svg viewBox="0 0 1056 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs v3 Hero Banner">
+            <rect width="1056" height="380" fill="var(--svg-bg)" />
+            <!-- Subtle engineering grid on right half -->
+            <g stroke="var(--svg-grid)" stroke-width="1">
+              <line x1="556" y1="0" x2="556" y2="380" />
+              <line x1="656" y1="0" x2="656" y2="380" />
+              <line x1="756" y1="0" x2="756" y2="380" />
+              <line x1="856" y1="0" x2="856" y2="380" />
+              <line x1="956" y1="0" x2="956" y2="380" />
+              <line x1="556" y1="95" x2="1056" y2="95" />
+              <line x1="556" y1="190" x2="1056" y2="190" />
+              <line x1="556" y1="285" x2="1056" y2="285" />
+            </g>
+            <!-- Center divider -->
+            <line x1="556" y1="24" x2="556" y2="356" stroke="var(--svg-stroke)" stroke-width="1.25" />
+
+            <!-- LEFT: Brand Spec & Headline -->
+            <g transform="translate(40, 42)">
+              <!-- Clean identity tag (not full-caps eyebrow) -->
+              <rect x="0" y="0" width="284" height="28" rx="6" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+              <circle cx="16" cy="14" r="4" fill="var(--success)" />
+              <text x="28" y="18.5" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-2)">KodaX-AI · KBertViTs v3 · MPL-2.0</text>
+
+              <text x="0" y="80" font-family="var(--font-display)" font-size="38" font-weight="600" letter-spacing="-0.03em" fill="var(--ink-1)">KBertViTs</text>
+              <text x="0" y="120" font-family="var(--font-display)" font-size="22" font-weight="500" letter-spacing="-0.015em" fill="var(--ink-1)">零 Python 端侧中英语音合成引擎</text>
+              <text x="0" y="148" font-family="var(--font-sans)" font-size="14" font-weight="500" fill="var(--ink-3)">Zero-Python Desktop TTS · OT-CFM + Apache-2.0 HiFTNet</text>
+
+              <text x="0" y="186" font-family="var(--font-sans)" font-size="13.5" font-weight="500" fill="var(--ink-2)">直接嵌入 Electron / Node 桌面应用，无需 Python、PyTorch 或 FFmpeg。</text>
+              <text x="0" y="208" font-family="var(--font-sans)" font-size="13.5" font-weight="500" fill="var(--ink-2)">133.81 MiB 混合精度 7 文件离线包 · 24 kHz 零颤音四音色开箱即用。</text>
+
+              <!-- 3-Column Bottom Spec Strip -->
+              <line x1="0" y1="238" x2="480" y2="238" stroke="var(--svg-stroke)" stroke-width="1" />
+              <g transform="translate(0, 264)">
+                <text x="0" y="0" font-family="var(--font-mono)" font-size="24" font-weight="600" fill="var(--accent)">31×</text>
+                <text x="0" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">DirectML 实时倍率</text>
+                <text x="0" y="39" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-4)">RTF 0.032 · 195 ms</text>
+              </g>
+              <line x1="162" y1="248" x2="162" y2="308" stroke="var(--svg-stroke)" stroke-width="1" />
+              <g transform="translate(180, 264)">
+                <text x="0" y="0" font-family="var(--font-mono)" font-size="24" font-weight="600" fill="var(--ink-1)">2.1×</text>
+                <text x="0" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">纯 CPU 8 线程实时</text>
+                <text x="0" y="39" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-4)">RTF 0.471 · 无独显</text>
+              </g>
+              <line x1="336" y1="248" x2="336" y2="308" stroke="var(--svg-stroke)" stroke-width="1" />
+              <g transform="translate(354, 264)">
+                <text x="0" y="0" font-family="var(--font-mono)" font-size="24" font-weight="600" fill="var(--success)">133.8</text>
+                <text x="0" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">MiB 全离线 ONNX 包</text>
+                <text x="0" y="39" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-4)">4 商用合规中英音色</text>
+              </g>
+            </g>
+
+            <!-- RIGHT: SIGNATURE ELEMENT — 133.81 MiB Hybrid-Precision Synthesis Rail & 50Hz Mel -> 24kHz Waveform -->
+            <g transform="translate(586, 36)">
+              <text x="0" y="16" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-2)">混合精度合成轨 · int8-hybrid (FP32 Compute)</text>
+              <text x="436" y="16" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--accent)">Mel-L1 Δ 0.0235</text>
+
+              <!-- Proportional 133.81 MiB Weight Scale Bar -->
+              <rect x="0" y="32" width="436" height="36" rx="6" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+              <!-- modernbert 19.02 MiB -->
+              <rect x="3" y="35" width="60" height="30" rx="4" fill="var(--svg-panel)" stroke="var(--svg-stroke-strong)" stroke-width="1" />
+              <text x="33" y="54" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-1)">19.0M</text>
+              <!-- cfm_encoder 9.22 MiB -->
+              <rect x="67" y="35" width="44" height="30" rx="4" fill="var(--svg-panel)" stroke="var(--svg-stroke-strong)" stroke-width="1" />
+              <text x="89" y="54" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-1)">9.2M</text>
+              <!-- cfm_estimator 57.99 MiB -->
+              <rect x="115" y="35" width="174" height="30" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.25" />
+              <text x="202" y="54" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--accent)">OT-CFM · 58.0M INT8</text>
+              <!-- hift_vocoder 46.34 MiB -->
+              <rect x="293" y="35" width="140" height="30" rx="4" fill="var(--success-soft)" stroke="var(--success)" stroke-width="1.25" />
+              <text x="363" y="54" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--success)">HiFT · 46.3M FP16</text>
+
+              <!-- Precision Boundary Legend -->
+              <text x="0" y="84" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">← 声学主干 Per-Channel INT8 (4×压缩)</text>
+              <text x="436" y="84" text-anchor="end" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--success)">F0 FP32 零颤音 →</text>
+
+              <!-- 50 Hz OT-CFM 10-Step Euler ODE Track -->
+              <rect x="0" y="102" width="436" height="86" rx="8" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1.25" />
+              <text x="14" y="122" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">50 Hz 80-Mel · 10-Step Cosine Euler ODE (CFG 0.7)</text>
+              <!-- 10 ODE Step Ticks -->
+              <g transform="translate(14, 134)">
+                <rect x="0" y="0" width="34" height="22" rx="3" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="17" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-3)">t1</text>
+                <rect x="41" y="0" width="34" height="22" rx="3" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="58" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-3)">t2</text>
+                <rect x="82" y="0" width="34" height="22" rx="3" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="99" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-3)">t3</text>
+                <rect x="123" y="0" width="34" height="22" rx="3" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="140" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-3)">t4</text>
+                <rect x="164" y="0" width="34" height="22" rx="3" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="181" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--ink-3)">t5</text>
+                <rect x="205" y="0" width="34" height="22" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1" />
+                <text x="222" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--accent)">t6</text>
+                <rect x="246" y="0" width="34" height="22" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1" />
+                <text x="263" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--accent)">t7</text>
+                <rect x="287" y="0" width="34" height="22" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1" />
+                <text x="304" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--accent)">t8</text>
+                <rect x="328" y="0" width="34" height="22" rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1" />
+                <text x="345" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--accent)">t9</text>
+                <rect x="369" y="0" width="39" height="22" rx="3" fill="var(--accent)" />
+                <text x="388.5" y="15" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" font-weight="600" fill="var(--on-accent)">t10</text>
+              </g>
+              <text x="14" y="176" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">每步 ODE 前检查 AbortSignal · 毫秒级打断（Barge-In）</text>
+
+              <!-- 24 kHz HiFTNet Waveform Oscilloscope -->
+              <rect x="0" y="202" width="436" height="106" rx="8" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1.25" />
+              <text x="14" y="222" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">24 kHz Causal HiFTNet · 实时流式 PCM16 输出</text>
+              <text x="422" y="222" text-anchor="end" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--success)">首包 ~60–120 ms</text>
+              <!-- Center axis -->
+              <line x1="14" y1="262" x2="422" y2="262" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3" />
+              <!-- Clean harmonic waveform trace -->
+              <path d="M 14 262 L 32 262 L 40 250 L 48 274 L 56 242 L 64 282 L 72 238 L 80 286 L 88 248 L 96 276 L 104 256 L 116 262 L 130 262 L 138 244 L 146 280 L 154 234 L 162 290 L 170 236 L 178 288 L 186 246 L 194 278 L 202 252 L 210 270 L 218 262 L 234 262 L 242 246 L 250 278 L 258 238 L 266 284 L 274 240 L 282 282 L 290 250 L 298 274 L 306 258 L 318 262 L 332 262 L 340 242 L 348 282 L 356 236 L 364 288 L 372 248 L 380 276 L 388 256 L 396 268 L 406 262 L 422 262" fill="none" stroke="var(--accent)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" />
+              <text x="14" y="298" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">hop=480 · 24000 Hz · Dur Δ 0.0 帧 · 零 GAN 崩溃</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Badges -->
+        <div class="badge-row" aria-label="项目徽章">
+          <span class="badge"><span class="badge-k">HuggingFace</span><span class="badge-v accent">133.81 MiB ONNX</span></span>
+          <span class="badge"><span class="badge-k">ModelScope</span><span class="badge-v accent">国内高速镜像</span></span>
+          <span class="badge"><span class="badge-k">License</span><span class="badge-v success">MPL-2.0</span></span>
+          <span class="badge"><span class="badge-k">Runtime</span><span class="badge-v">Zero Python</span></span>
+          <span class="badge"><span class="badge-k">Languages</span><span class="badge-v">zh · en · zh-en</span></span>
+          <span class="badge"><span class="badge-k">DirectML</span><span class="badge-v">31× Real-Time</span></span>
+        </div>
+
+        <nav class="subnav" aria-label="文档快捷导航">
+          <span><a href="#gh-en">English</a> · <strong>简体中文</strong></span>
+          <span>|</span>
+          <span><a href="#gh-bench">桌面实测性能</a> · <a href="#gh-arch">v3 架构与零 Python</a> · <a href="#gh-voices">四音色与合规</a> · <a href="#gh-start">60 秒接入</a></span>
+        </nav>
+
+        <p class="lead">
+          <strong>KBertViTs</strong> 是 <strong>KodaX-AI</strong> 推出的洁净室、可商用、桌面嵌入式非自回归中英双语 TTS 引擎。<strong>v3（<code>cfm_hift_v3</code>）</strong> 采用解耦的 <strong>ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet</strong> 架构，完整四音色离线包仅 <strong><code>133.81 MiB</code></strong>，通过纯 Node ESM 运行时（<code>@kbertvits/runtime</code>）直接嵌入 Electron / 桌面助手（首发 <strong>KBot</strong>）—— <strong>零 Python、零 PyTorch、零 FFmpeg、零外挂侧车进程</strong>。
+        </p>
+
+        <!-- 4-Column Hairline KPI Rail -->
+        <div class="kpi-rail">
+          <div class="kpi-cell">
+            <div class="kpi-label">Windows DirectML 实测</div>
+            <div class="kpi-val accent">0.032 RTF</div>
+            <div class="kpi-sub">31× 实时 · 6.02s 句仅 195 ms</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">纯 CPU 8T / 4T 实测</div>
+            <div class="kpi-val">0.471 RTF</div>
+            <div class="kpi-sub">2.1× 实时 · 无独显稳定流畅</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">四音色离线 ONNX 包</div>
+            <div class="kpi-val">133.81 MiB</div>
+            <div class="kpi-sub">7 文件扁平目录 · Mel-L1 Δ 0.0235</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-label">开源与商用合规</div>
+            <div class="kpi-val">MPL-2.0</div>
+            <div class="kpi-sub">零 GPL/AGPL · 零 NC/SA 语料</div>
+          </div>
+        </div>
+
+        <!-- SVG 2: DESKTOP BENCHMARKS & MIXED PRECISION -->
+        <h2 id="gh-bench" class="sec-h">桌面实测性能与混合精度解剖（零 Python Node 实机）</h2>
+        <p class="sec-p">所有数据均由 <code>node runtime/cli.mjs bench</code> 对 6.02 秒 24 kHz 中英混读句实测采集（含 G2P + ModernBERT + 10-Step OT-CFM + HiFTNet 全链路）：</p>
+
+        <div class="svg-stage">
+          <svg viewBox="0 0 1056 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs v3 Desktop RTF and Footprint Benchmark">
+            <rect width="1056" height="320" fill="var(--svg-bg)" />
+            <!-- Left Panel: Speed Multiplier & Latency -->
+            <g transform="translate(32, 28)">
+              <text x="0" y="16" font-family="var(--font-sans)" font-size="14" font-weight="600" fill="var(--ink-1)">全链路推理速度实测（6.02s 24 kHz 中英混读句）</text>
+              <text x="0" y="36" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">RTF 越低越快 · 全部快于 1.0× 实时播放阈值</text>
+
+              <!-- Row 1: DirectML -->
+              <g transform="translate(0, 62)">
+                <text x="0" y="14" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">Windows DirectML (dml)</text>
+                <text x="516" y="14" text-anchor="end" font-family="var(--font-mono)" font-size="13" font-weight="600" fill="var(--accent)">RTF 0.032 · 31.0× 实时</text>
+                <rect x="0" y="24" width="516" height="22" rx="4" fill="var(--svg-bar-track)" />
+                <rect x="0" y="24" width="492" height="22" rx="4" fill="var(--accent)" />
+                <text x="10" y="39" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--on-accent)">Mean 195 ms · P95 225 ms · 首句 ~60–120 ms</text>
+              </g>
+
+              <!-- Row 2: CPU 8T -->
+              <g transform="translate(0, 134)">
+                <text x="0" y="14" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">纯 CPU 8 线程 (cpu, 8T)</text>
+                <text x="516" y="14" text-anchor="end" font-family="var(--font-mono)" font-size="13" font-weight="600" fill="var(--ink-1)">RTF 0.471 · 2.1× 实时</text>
+                <rect x="0" y="24" width="516" height="22" rx="4" fill="var(--svg-bar-track)" />
+                <rect x="0" y="24" width="218" height="22" rx="4" fill="var(--primary)" opacity="0.88" />
+                <text x="228" y="39" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-2)">Mean 2.84 s · P95 3.39 s · 760 MiB RSS</text>
+              </g>
+
+              <!-- Row 3: CPU 4T -->
+              <g transform="translate(0, 206)">
+                <text x="0" y="14" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">纯 CPU 4 线程 (cpu, 4T)</text>
+                <text x="516" y="14" text-anchor="end" font-family="var(--font-mono)" font-size="13" font-weight="600" fill="var(--ink-2)">RTF 0.507 · 2.0× 实时</text>
+                <rect x="0" y="24" width="516" height="22" rx="4" fill="var(--svg-bar-track)" />
+                <rect x="0" y="24" width="198" height="22" rx="4" fill="var(--ink-3)" />
+                <text x="208" y="39" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-2)">Mean 3.05 s · P95 3.45 s · 757 MiB RSS</text>
+              </g>
+            </g>
+
+            <!-- Divider -->
+            <line x1="584" y1="28" x2="584" y2="292" stroke="var(--svg-stroke)" stroke-width="1.25" />
+
+            <!-- Right Panel: 133.81 MiB Weight Precision Breakdown -->
+            <g transform="translate(612, 28)">
+              <text x="0" y="16" font-family="var(--font-sans)" font-size="14" font-weight="600" fill="var(--ink-1)">133.81 MiB 混合精度权重拆解</text>
+              <text x="0" y="36" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">声学 INT8 (4×压缩) + 声码器 FP16/F0-FP32</text>
+
+              <!-- 4 File Rows -->
+              <g transform="translate(0, 62)">
+                <text x="0" y="13" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-1)">cfm_estimator.onnx</text>
+                <text x="412" y="13" text-anchor="end" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--accent)">57.99 MiB · INT8</text>
+                <rect x="0" y="20" width="412" height="10" rx="3" fill="var(--svg-bar-track)" />
+                <rect x="0" y="20" width="179" height="10" rx="3" fill="var(--accent)" />
+              </g>
+              <g transform="translate(0, 108)">
+                <text x="0" y="13" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-1)">hift_vocoder.onnx</text>
+                <text x="412" y="13" text-anchor="end" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--success)">46.34 MiB · FP16+F0</text>
+                <rect x="0" y="20" width="412" height="10" rx="3" fill="var(--svg-bar-track)" />
+                <rect x="0" y="20" width="143" height="10" rx="3" fill="var(--success)" />
+              </g>
+              <g transform="translate(0, 154)">
+                <text x="0" y="13" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-1)">modernbert.onnx</text>
+                <text x="412" y="13" text-anchor="end" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-2)">19.02 MiB · INT8</text>
+                <rect x="0" y="20" width="412" height="10" rx="3" fill="var(--svg-bar-track)" />
+                <rect x="0" y="20" width="59" height="10" rx="3" fill="var(--ink-2)" />
+              </g>
+              <g transform="translate(0, 200)">
+                <text x="0" y="13" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-1)">cfm_encoder + meta</text>
+                <text x="412" y="13" text-anchor="end" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--ink-3)">10.46 MiB · INT8/JSON</text>
+                <rect x="0" y="20" width="412" height="10" rx="3" fill="var(--svg-bar-track)" />
+                <rect x="0" y="20" width="32" height="10" rx="3" fill="var(--ink-3)" />
+              </g>
+
+              <!-- Parity Box -->
+              <rect x="0" y="242" width="412" height="32" rx="6" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+              <text x="12" y="262" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-1)">PyTorch vs ORT 对齐门禁：Mel-L1 0.0235 · 时长 Δ 0.0 帧</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- SVG 3: ARCHITECTURE -->
+        <h2 id="gh-arch" class="sec-h">v3 解耦架构：单源 JS G2P + OT-CFM + HiFTNet（零 Python 嵌入）</h2>
+        <p class="sec-p">中英音素前端在 <code>runtime/</code> 用纯 JS 写<strong>唯一一份</strong>，训练预处理通过 <code>g2p-batch.mjs</code> 批调复用，彻底消除训推音素分叉；Clean-Room MAS 仅存在于训练阶段，推理图零冗余：</p>
+
+        <div class="svg-stage">
+          <svg viewBox="0 0 1056 286" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs v3 Zero-Python Inference Architecture">
+            <rect width="1056" height="286" fill="var(--svg-bg)" />
+
+            <!-- Header Strip -->
+            <text x="32" y="34" font-family="var(--font-sans)" font-size="14" font-weight="600" fill="var(--ink-1)">@kbertvits/runtime 进程内流式推理管线（Node ESM &gt;= 22.13 · onnxruntime-node）</text>
+            <text x="1024" y="34" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--success)">Zero Python · Zero PyTorch · Zero FFmpeg</text>
+
+            <!-- 5 Pipeline Nodes -->
+            <!-- Node 1 -->
+            <g transform="translate(32, 60)">
+              <rect width="176" height="128" rx="8" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1.25" />
+              <text x="14" y="26" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--accent)">1. 单源纯 JS G2P</text>
+              <text x="14" y="50" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">中英文本前端</text>
+              <text x="14" y="74" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">pinyin-pro + CMUdict</text>
+              <text x="14" y="94" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">变调 · 技术词规范化</text>
+              <text x="14" y="114" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">分句流式切分</text>
+            </g>
+
+            <!-- Arrow 1->2 -->
+            <line x1="210" y1="124" x2="232" y2="124" stroke="var(--svg-stroke-strong)" stroke-width="1.5" />
+            <polygon points="232,120 240,124 232,128" fill="var(--svg-stroke-strong)" />
+
+            <!-- Node 2 -->
+            <g transform="translate(242, 60)">
+              <rect width="172" height="128" rx="8" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1.25" />
+              <text x="14" y="26" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">2. 语义编码器</text>
+              <text x="14" y="50" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">ModernBERT-tiny</text>
+              <text x="14" y="74" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">19.02 MiB · INT8</text>
+              <text x="14" y="94" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">256-d word2ph 对齐</text>
+              <text x="14" y="114" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">MIT License</text>
+            </g>
+
+            <!-- Arrow 2->3 -->
+            <line x1="416" y1="124" x2="438" y2="124" stroke="var(--svg-stroke-strong)" stroke-width="1.5" />
+            <polygon points="438,120 446,124 438,128" fill="var(--svg-stroke-strong)" />
+
+            <!-- Node 3 -->
+            <g transform="translate(448, 60)">
+              <rect width="176" height="128" rx="8" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1.25" />
+              <text x="14" y="26" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">3. 音素与时长</text>
+              <text x="14" y="50" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">CFM Encoder</text>
+              <text x="14" y="74" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">9.22 MiB · INT8</text>
+              <text x="14" y="94" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">8L RoPE + 3L DP</text>
+              <text x="14" y="114" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-3)">512-d 音色注入</text>
+            </g>
+
+            <!-- Arrow 3->4 -->
+            <line x1="626" y1="124" x2="648" y2="124" stroke="var(--svg-stroke-strong)" stroke-width="1.5" />
+            <polygon points="648,120 656,124 648,128" fill="var(--svg-stroke-strong)" />
+
+            <!-- Node 4 (Highlighted OT-CFM) -->
+            <g transform="translate(658, 60)">
+              <rect width="178" height="128" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+              <text x="14" y="26" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--accent)">4. 50Hz Mel 生成</text>
+              <text x="14" y="50" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">OT-CFM Estimator</text>
+              <text x="14" y="74" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-2)">57.99 MiB · INT8</text>
+              <text x="14" y="94" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-2)">10-Step ODE · CFG 0.7</text>
+              <text x="14" y="114" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--accent)">AbortSignal 步级打断</text>
+            </g>
+
+            <!-- Arrow 4->5 -->
+            <line x1="838" y1="124" x2="860" y2="124" stroke="var(--svg-stroke-strong)" stroke-width="1.5" />
+            <polygon points="860,120 868,124 860,128" fill="var(--svg-stroke-strong)" />
+
+            <!-- Node 5 (Highlighted HiFTNet) -->
+            <g transform="translate(870, 60)">
+              <rect width="154" height="128" rx="8" fill="var(--success-soft)" stroke="var(--success)" stroke-width="1.5" />
+              <text x="14" y="26" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--success)">5. 24kHz 声码器</text>
+              <text x="14" y="50" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">HiFTNet Vocoder</text>
+              <text x="14" y="74" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-2)">46.34 MiB · FP16</text>
+              <text x="14" y="94" font-family="var(--font-mono)" font-size="11" font-weight="500" fill="var(--ink-2)">F0 FP32 · 零颤音</text>
+              <text x="14" y="114" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--success)">Apache-2.0</text>
+            </g>
+
+            <!-- Bottom Parity & Ecosystem Footnote Bar -->
+            <rect x="32" y="210" width="992" height="46" rx="8" fill="var(--svg-well)" stroke="var(--svg-stroke)" stroke-width="1" />
+            <text x="48" y="237" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-1)">训练隔离界限：Clean-Room MAS 仅用于 Python 离线训练（推理零导入） · 与 KVoice (17.26 MB 轮次检测) 组成全离线双工语音闭环</text>
+          </svg>
+        </div>
+
+        <!-- SVG 4: 4 VOICES & COMPLIANCE -->
+        <h2 id="gh-voices" class="sec-h">内置四音色与 100% 商业合规溯源（与 KVoice 协议对齐）</h2>
+        <div class="svg-stage">
+          <svg viewBox="0 0 1056 276" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs Four Commercial Voices and License Provenance">
+            <rect width="1056" height="276" fill="var(--svg-bg)" />
+
+            <!-- Left: 4 Built-in Voices Studio Channel Strips -->
+            <g transform="translate(32, 26)">
+              <text x="0" y="16" font-family="var(--font-sans)" font-size="14" font-weight="600" fill="var(--ink-1)">4 个开箱商用合规音色（speakers.json）</text>
+              <text x="0" y="35" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">512-d FP32 嵌入 · 纯虚构合成声纹，无真人肖像/声音权风险</text>
+
+              <!-- Voice 1 -->
+              <g transform="translate(0, 52)">
+                <rect width="468" height="44" rx="6" fill="var(--svg-panel)" stroke="var(--accent)" stroke-width="1.25" />
+                <text x="14" y="27" font-family="var(--font-mono)" font-size="12.5" font-weight="600" fill="var(--accent)">kbot_lin</text>
+                <text x="108" y="27" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">林清 · 默认知性女声</text>
+                <text x="454" y="27" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--ink-2)">ZH · EN · ZH-EN</text>
+              </g>
+              <!-- Voice 2 -->
+              <g transform="translate(0, 104)">
+                <rect width="468" height="44" rx="6" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="14" y="27" font-family="var(--font-mono)" font-size="12.5" font-weight="600" fill="var(--ink-1)">kbot_mio</text>
+                <text x="108" y="27" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">暖暖 · 温暖亲和女声</text>
+                <text x="454" y="27" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">ZH · ZH-EN 口语</text>
+              </g>
+              <!-- Voice 3 -->
+              <g transform="translate(0, 156)">
+                <rect width="468" height="44" rx="6" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="14" y="27" font-family="var(--font-mono)" font-size="12.5" font-weight="600" fill="var(--ink-1)">kbot_chen</text>
+                <text x="108" y="27" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">陈默 · 沉稳清晰男声</text>
+                <text x="454" y="27" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">ZH · EN · 播报汇报</text>
+              </g>
+              <!-- Voice 4 -->
+              <g transform="translate(0, 208)">
+                <rect width="468" height="44" rx="6" fill="var(--svg-panel)" stroke="var(--svg-stroke)" stroke-width="1" />
+                <text x="14" y="27" font-family="var(--font-mono)" font-size="12.5" font-weight="600" fill="var(--ink-1)">kbot_su</text>
+                <text x="108" y="27" font-family="var(--font-sans)" font-size="13" font-weight="600" fill="var(--ink-1)">苏悦 · 活泼轻快女声</text>
+                <text x="454" y="27" text-anchor="end" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">ZH · ZH-EN 交互</text>
+              </g>
+            </g>
+
+            <!-- Divider -->
+            <line x1="532" y1="26" x2="532" y2="250" stroke="var(--svg-stroke)" stroke-width="1.25" />
+
+            <!-- Right: Commercial Clean License Ledger -->
+            <g transform="translate(560, 26)">
+              <text x="0" y="16" font-family="var(--font-sans)" font-size="14" font-weight="600" fill="var(--ink-1)">全链路商业合规审计（零 GPL / 零 NC / 零 SA）</text>
+              <text x="0" y="35" font-family="var(--font-mono)" font-size="11.5" font-weight="500" fill="var(--ink-3)">遵循 DATA_POLICY.md 硬门禁 · 闭源软件可合法集成</text>
+
+              <g transform="translate(0, 56)" font-family="var(--font-mono)" font-size="12">
+                <circle cx="8" cy="10" r="4.5" fill="var(--success)" />
+                <text x="22" y="14" font-weight="600" fill="var(--ink-1)">引擎源码</text>
+                <text x="150" y="14" font-weight="500" fill="var(--ink-2)">KBertViTs + @kbertvits/runtime</text>
+                <text x="464" y="14" text-anchor="end" font-weight="600" fill="var(--success)">MPL-2.0</text>
+                <line x1="0" y1="26" x2="464" y2="26" stroke="var(--svg-grid)" stroke-width="1" />
+
+                <circle cx="8" cy="44" r="4.5" fill="var(--success)" />
+                <text x="22" y="48" font-weight="600" fill="var(--ink-1)">语义编码器</text>
+                <text x="150" y="48" font-weight="500" fill="var(--ink-2)">KdaiP/ModernBERT-CJE-tiny</text>
+                <text x="464" y="48" text-anchor="end" font-weight="600" fill="var(--success)">MIT</text>
+                <line x1="0" y1="60" x2="464" y2="60" stroke="var(--svg-grid)" stroke-width="1" />
+
+                <circle cx="8" cy="78" r="4.5" fill="var(--success)" />
+                <text x="22" y="82" font-weight="600" fill="var(--ink-1)">24kHz 声码器</text>
+                <text x="150" y="82" font-weight="500" fill="var(--ink-2)">Fun-CosyVoice3 HiFTNet</text>
+                <text x="464" y="82" text-anchor="end" font-weight="600" fill="var(--success)">Apache-2.0</text>
+                <line x1="0" y1="94" x2="464" y2="94" stroke="var(--svg-grid)" stroke-width="1" />
+
+                <circle cx="8" cy="112" r="4.5" fill="var(--success)" />
+                <text x="22" y="116" font-weight="600" fill="var(--ink-1)">基础真实语料</text>
+                <text x="150" y="116" font-weight="500" fill="var(--ink-2)">AISHELL-3 + LibriTTS-R</text>
+                <text x="464" y="116" text-anchor="end" font-weight="600" fill="var(--success)">Apache / CC-BY</text>
+                <line x1="0" y1="128" x2="464" y2="128" stroke="var(--svg-grid)" stroke-width="1" />
+
+                <circle cx="8" cy="146" r="4.5" fill="var(--success)" />
+                <text x="22" y="150" font-weight="600" fill="var(--ink-1)">四音色合成教师</text>
+                <text x="150" y="150" font-weight="500" fill="var(--ink-2)">Qwen3-TTS-12Hz-1.7B-Base</text>
+                <text x="464" y="150" text-anchor="end" font-weight="600" fill="var(--success)">Apache-2.0</text>
+              </g>
+
+              <!-- Blocked red line -->
+              <rect x="0" y="216" width="464" height="32" rx="6" fill="var(--danger-soft)" stroke="var(--danger)" stroke-width="1" />
+              <text x="12" y="236" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--danger)">严禁项：0 GPL/AGPL · 0 FFmpeg/PyAV · 0 CC-BY-NC/SA 权重</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 60-Second Quick Start -->
+        <h2 id="gh-start" class="sec-h">60 秒零 Python 快速上手</h2>
+        <pre class="code-blk"><span class="code-cm"># 1. 拉取 133.81 MiB 四音色 ONNX 离线包（HuggingFace 或 ModelScope 二选一）</span>
+hf download icetomoyo/kbertvits-v3-4spk --local-dir ./kbertvits-v3-4spk
+modelscope download --model icetomoyo/kbertvits-v3-4spk --local_dir ./kbertvits-v3-4spk
+
+<span class="code-cm"># 2. 直接用 Node 合成 24 kHz WAV（Windows 支持 --provider dml 31× 实时）</span>
+node runtime/cli.mjs synth --model-dir ./kbertvits-v3-4spk --provider dml --voice kbot_lin \
+  --text "你好，本地离线语音引擎已经就绪，API v3.0 准备完毕。" --out out.wav --json</pre>
+      </div>
+    </article>
+  </section>
+
+  <!-- ==================== VIEW 2: HUGGINGFACE MODEL CARD ==================== -->
+  <section id="view-hf" class="view-panel" aria-label="HuggingFace 模型卡预览">
+    <article class="surface-frame">
+      <div class="frame-header">
+        <div class="frame-path">
+          <span>Hugging Face</span>
+          <span>/</span>
+          <span>icetomoyo / kbertvits-v3-4spk</span>
+        </div>
+        <div class="frame-meta">
+          <span>Model Card · Files: 7 ONNX/JSON · 133.81 MiB</span>
+        </div>
+      </div>
+
+      <div class="doc-body">
+        <div class="hub-tags" aria-label="HuggingFace YAML 元数据标签">
+          <span class="hub-tag hl">text-to-speech</span>
+          <span class="hub-tag">onnx</span>
+          <span class="hub-tag">zh</span>
+          <span class="hub-tag">en</span>
+          <span class="hub-tag">bilingual</span>
+          <span class="hub-tag">ot-cfm</span>
+          <span class="hub-tag">hiftnet</span>
+          <span class="hub-tag">zero-python</span>
+          <span class="hub-tag ok">license: mpl-2.0</span>
+        </div>
+
+        <!-- HF Compact Cover Banner SVG -->
+        <div class="svg-stage">
+          <svg viewBox="0 0 1056 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="HuggingFace Model Card Banner">
+            <rect width="1056" height="232" fill="var(--svg-bg)" />
+            <g transform="translate(36, 36)">
+              <text x="0" y="16" font-family="var(--font-mono)" font-size="12" font-weight="600" fill="var(--accent)">icetomoyo/kbertvits-v3-4spk · Release v3.0 (cfm_hift_v3)</text>
+              <text x="0" y="58" font-family="var(--font-display)" font-size="30" font-weight="600" letter-spacing="-0.025em" fill="var(--ink-1)">KBertViTs v3 — Zero-Python Bilingual TTS (4 Voices)</text>
+              <text x="0" y="90" font-family="var(--font-sans)" font-size="14" font-weight="500" fill="var(--ink-2)">133.81 MiB int8-hybrid ONNX · ModernBERT + 10-Step OT-CFM + Apache-2.0 HiFTNet · 24 kHz</text>
+
+              <line x1="0" y1="114" x2="984" y2="114" stroke="var(--svg-stroke)" stroke-width="1" />
+
+              <g transform="translate(0, 146)" font-family="var(--font-mono)">
+                <text x="0" y="0" font-size="20" font-weight="600" fill="var(--accent)">0.032 RTF</text>
+                <text x="0" y="20" font-size="11.5" font-weight="500" fill="var(--ink-3)">DirectML · 31× Real-Time</text>
+
+                <text x="230" y="0" font-size="20" font-weight="600" fill="var(--ink-1)">0.471 RTF</text>
+                <text x="230" y="20" font-size="11.5" font-weight="500" fill="var(--ink-3)">Pure CPU 8T · 2.1× Real-Time</text>
+
+                <text x="470" y="0" font-size="20" font-weight="600" fill="var(--ink-1)">133.81 MiB</text>
+                <text x="470" y="20" font-size="11.5" font-weight="500" fill="var(--ink-3)">7-File Flat ONNX · 4 Voices</text>
+
+                <text x="730" y="0" font-size="20" font-weight="600" fill="var(--success)">100% Clean</text>
+                <text x="730" y="20" font-size="11.5" font-weight="500" fill="var(--ink-3)">MPL-2.0 · Zero NC/SA/GPL</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <p class="lead">
+          <strong>KBertViTs v3 (<code>kbertvits-v3-4spk</code>)</strong> is a commercial-safe, desktop-embeddable <strong>Mandarin / English / Code-Switching (<code>zh-en</code>)</strong> 24 kHz TTS ONNX bundle built for zero-Python Electron/Node assistants (<code>@kbertvits/runtime</code>). Full source code, training scripts, and KBot integration docs: <a href="#gh-arch">GitHub: icetomoyo/KBertViTs</a>.
+        </p>
+
+        <h2 class="sec-h">Audio Samples / 四音色在线试听（24 kHz 纯 Node CPU 实机合成）</h2>
+        <p class="sec-p">HuggingFace 模型卡原生支持仓库内 <code>samples/*.wav</code> 内联播放器，访客无需下载权重即可 3 秒听感验收（以下展示 4 音色布局设计）：</p>
+
+        <div class="audition-list">
+          <div class="audition-row">
+            <div>
+              <div class="voice-id">kbot_lin (default)</div>
+              <div class="voice-role">林清 · 知性女声 · ZH/EN</div>
+            </div>
+            <div class="sample-text">“你好，我已经把今天的 PR review 整理好了，API v3.0 本地离线合成测试通过。”</div>
+            <div class="player-mock" aria-label="音频试听条示例 kbot_lin">
+              <span class="play-dot" aria-hidden="true">▶</span>
+              <svg class="wave-mini" viewBox="0 0 120 16" xmlns="http://www.w3.org/2000/svg"><path d="M0 8 L10 8 L14 3 L18 13 L22 2 L26 14 L30 5 L34 11 L40 8 L48 8 L52 3 L56 13 L60 1 L64 15 L68 4 L72 12 L78 8 L88 8 L92 4 L96 12 L100 3 L104 13 L110 8 L120 8" fill="none" stroke="var(--accent)" stroke-width="1.5" /></svg>
+              <span class="dur-txt">0:05.1</span>
+            </div>
+          </div>
+          <div class="audition-row">
+            <div>
+              <div class="voice-id">kbot_mio</div>
+              <div class="voice-role">暖暖 · 温暖女声 · ZH/ZH-EN</div>
+            </div>
+            <div class="sample-text">“下午好呀，刚刚忙完一阵，记得起来喝口水休息一下，剩下的交给我来盯。”</div>
+            <div class="player-mock" aria-label="音频试听条示例 kbot_mio">
+              <span class="play-dot" aria-hidden="true">▶</span>
+              <svg class="wave-mini" viewBox="0 0 120 16" xmlns="http://www.w3.org/2000/svg"><path d="M0 8 L8 8 L12 4 L16 12 L20 2 L24 14 L28 5 L32 11 L38 8 L46 8 L50 3 L54 13 L58 2 L62 14 L66 6 L74 8 L84 8 L88 3 L92 13 L96 5 L102 11 L110 8 L120 8" fill="none" stroke="var(--accent)" stroke-width="1.5" /></svg>
+              <span class="dur-txt">0:05.9</span>
+            </div>
+          </div>
+          <div class="audition-row">
+            <div>
+              <div class="voice-id">kbot_chen</div>
+              <div class="voice-role">陈默 · 沉稳男声 · ZH/EN</div>
+            </div>
+            <div class="sample-text">“Local ONNX inference completed in 195 milliseconds on DirectML with zero Python runtime.”</div>
+            <div class="player-mock" aria-label="音频试听条示例 kbot_chen">
+              <span class="play-dot" aria-hidden="true">▶</span>
+              <svg class="wave-mini" viewBox="0 0 120 16" xmlns="http://www.w3.org/2000/svg"><path d="M0 8 L12 8 L16 3 L20 13 L24 4 L28 12 L34 8 L42 8 L46 2 L50 14 L54 3 L58 13 L64 8 L76 8 L80 4 L84 12 L88 2 L92 14 L96 5 L104 8 L120 8" fill="none" stroke="var(--accent)" stroke-width="1.5" /></svg>
+              <span class="dur-txt">0:05.4</span>
+            </div>
+          </div>
+          <div class="audition-row">
+            <div>
+              <div class="voice-id">kbot_su</div>
+              <div class="voice-role">苏悦 · 轻快女声 · ZH/ZH-EN</div>
+            </div>
+            <div class="sample-text">“搞定啦！新版本发布包已经通过全部校验，随时可以上线。”</div>
+            <div class="player-mock" aria-label="音频试听条示例 kbot_su">
+              <span class="play-dot" aria-hidden="true">▶</span>
+              <svg class="wave-mini" viewBox="0 0 120 16" xmlns="http://www.w3.org/2000/svg"><path d="M0 8 L10 8 L14 2 L18 14 L22 3 L26 13 L32 8 L44 8 L48 3 L52 13 L56 2 L60 14 L66 8 L78 8 L82 4 L86 12 L90 3 L94 13 L102 8 L120 8" fill="none" stroke="var(--accent)" stroke-width="1.5" /></svg>
+              <span class="dur-txt">0:04.6</span>
+            </div>
+          </div>
+        </div>
+
+        <h2 class="sec-h">Bundle Files (<code>133.81 MiB</code>, <code>int8-hybrid</code> Precision)</h2>
+        <div class="table-wrap">
+          <table class="spec-tbl">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th class="num">Size (MiB)</th>
+                <th>Storage / Compute</th>
+                <th>SHA-256 (first 16)</th>
+                <th>Role</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>modernbert.onnx</code></td><td class="num">19.02</td><td>Per-channel INT8 / FP32</td><td><code>46fc71c5e627ca3d</code></td><td>ModernBERT-CJE-tiny semantic encoder (MIT)</td></tr>
+              <tr><td><code>cfm_encoder.onnx</code></td><td class="num">9.22</td><td>Per-channel INT8 / FP32</td><td><code>cf1601b8e1ec311e</code></td><td>8L RoPE TextEncoder + 3L Duration Predictor</td></tr>
+              <tr><td><code>cfm_estimator.onnx</code></td><td class="num">57.99</td><td>Per-channel INT8 / FP32</td><td><code>a79459ac8df994b7</code></td><td>8L 384d OT-CFM DiT velocity estimator (10-Step)</td></tr>
+              <tr><td><code>hift_vocoder.onnx</code></td><td class="num">46.34</td><td><strong>FP16 (F0 FP32)</strong> / FP32</td><td><code>aa702ee55a58c75c</code></td><td>Fun-CosyVoice3 HiFTNet 24 kHz vocoder (Apache-2.0)</td></tr>
+              <tr><td><code>tokenizer.json</code></td><td class="num">1.20</td><td>JSON</td><td><code>4b383d5c1ba8340f</code></td><td>Pure-JS HuggingFace tokenizer vocabulary</td></tr>
+              <tr><td><code>speakers.json</code> + <code>config.json</code></td><td class="num">0.05</td><td>FP32 / JSON</td><td><code>8c9529f5 / 5d13575a</code></td><td>4 locked KBot 512-d voices + Mel stats &amp; defaults</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <pre class="code-blk"><span class="code-cm"># Download on HuggingFace (Global)</span>
+hf download icetomoyo/kbertvits-v3-4spk --local-dir ./kbertvits-v3-4spk
+
+<span class="code-cm">// Embed in Electron / Node.js (Zero Python)</span>
+<span class="code-kw">import</span> { createSynthesizer, encodeWavPcm16 } <span class="code-kw">from</span> <span class="code-kw">'@kbertvits/runtime'</span>;
+<span class="code-kw">const</span> synth = <span class="code-kw">await</span> createSynthesizer({ modelDir: <span class="code-kw">'./kbertvits-v3-4spk'</span>, provider: <span class="code-kw">'dml'</span> });
+<span class="code-kw">for await</span> (<span class="code-kw">const</span> chunk <span class="code-kw">of</span> synth.synthesizeStream(<span class="code-kw">'你好，API v3.0 准备完毕。'</span>, { voice: <span class="code-kw">'kbot_lin'</span> })) {
+  playWav(encodeWavPcm16(chunk.pcm, chunk.sampleRate));
+}</pre>
+      </div>
+    </article>
+  </section>
+
+  <!-- ==================== VIEW 3: MODELSCOPE MODEL CARD ==================== -->
+  <section id="view-modelscope" class="view-panel" aria-label="ModelScope 魔搭社区模型卡预览">
+    <article class="surface-frame">
+      <div class="frame-header">
+        <div class="frame-path">
+          <span>魔搭 ModelScope</span>
+          <span>/</span>
+          <span>icetomoyo / kbertvits-v3-4spk</span>
+        </div>
+        <div class="frame-meta">
+          <span>国内高速直连 · 语音合成 (TTS) · MPL-2.0 可商用</span>
+        </div>
+      </div>
+
+      <div class="doc-body">
+        <div class="hub-tags" aria-label="ModelScope 标签">
+          <span class="hub-tag hl">语音合成 · TTS</span>
+          <span class="hub-tag">ONNX 离线推理</span>
+          <span class="hub-tag">零 Python 依赖</span>
+          <span class="hub-tag">中英混读</span>
+          <span class="hub-tag">Electron / KBot</span>
+          <span class="hub-tag ok">MPL-2.0 可商用</span>
+        </div>
+
+        <!-- ModelScope Dedicated Chinese Cover SVG -->
+        <div class="svg-stage">
+          <svg viewBox="0 0 1056 244" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ModelScope 中文模型封面">
+            <rect width="1056" height="244" fill="var(--svg-bg)" />
+            <g transform="translate(36, 36)">
+              <rect x="0" y="0" width="290" height="26" rx="6" fill="var(--accent-soft)" />
+              <text x="12" y="17" font-family="var(--font-mono)" font-size="11.5" font-weight="600" fill="var(--accent)">ModelScope 国内高速镜像 · icetomoyo</text>
+
+              <text x="0" y="64" font-family="var(--font-display)" font-size="28" font-weight="600" letter-spacing="-0.02em" fill="var(--ink-1)">KBertViTs v3 · 零 Python 中英桌面离线语音合成</text>
+              <text x="0" y="94" font-family="var(--font-sans)" font-size="14" font-weight="500" fill="var(--ink-2)">133.81 MiB 全量 ONNX 包（4 个可商用音色）· Node/Electron 直接嵌入 · 无需安装 Python/PyTorch/FFmpeg</text>
+
+              <line x1="0" y1="118" x2="984" y2="118" stroke="var(--svg-stroke)" stroke-width="1" />
+
+              <!-- 4 Key Highlights tailored for Chinese Desktop/AI Devs -->
+              <g transform="translate(0, 148)">
+                <text x="0" y="0" font-family="var(--font-mono)" font-size="19" font-weight="600" fill="var(--accent)">195 ms (31×)</text>
+                <text x="0" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">Windows DirectML 核显/独显</text>
+
+                <text x="246" y="0" font-family="var(--font-mono)" font-size="19" font-weight="600" fill="var(--ink-1)">纯 CPU 2.1×</text>
+                <text x="246" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">无 GPU 也能实时流式对话</text>
+
+                <text x="492" y="0" font-family="var(--font-mono)" font-size="19" font-weight="600" fill="var(--ink-1)">HiFTNet 24kHz</text>
+                <text x="492" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">FP16+F0-FP32 告别电音颤音</text>
+
+                <text x="748" y="0" font-family="var(--font-mono)" font-size="19" font-weight="600" fill="var(--success)">100% 商用洁净</text>
+                <text x="748" y="22" font-family="var(--font-sans)" font-size="12" font-weight="500" fill="var(--ink-3)">MPL-2.0 · 零 AGPL/NC/SA</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+
+        <div class="callout">
+          <strong>为什么选择 KBertViTs v3？</strong> 市面大量开源 TTS 存在三大落地痛点：① 强依赖数 GB Python/CUDA 环境无法打进桌面客户端；② 混用 AGPL / CC-BY-NC-SA 权重带来商用合规风险；③ 纯 CPU 速度慢或量化后出现明显电音颤音。<strong>KBertViTs v3</strong> 用 <code>133.81 MiB</code> 混合精度 ONNX + 纯 Node ESM 运行时一次性解决以上全部问题，并可与同家族 <a href="#gh-arch">KVoice（17.26 MB 轮次检测）</a> 组成全离线本地语音交互栈。
+        </div>
+
+        <h2 class="sec-h">国内极速下载与 60 秒验证</h2>
+        <pre class="code-blk"><span class="code-cm"># 1. 魔搭国内高速拉取完整 7 文件模型包（133.81 MiB，约 5–10 秒）</span>
+pip install modelscope
+modelscope download --model icetomoyo/kbertvits-v3-4spk --local_dir ./kbertvits-v3-4spk
+
+<span class="code-cm"># 2. 克隆运行时并直接合成 24 kHz WAV（全程无需 Python/PyTorch）</span>
+git clone https://github.com/icetomoyo/KBertViTs.git &amp;&amp; cd KBertViTs/runtime &amp;&amp; npm install
+node cli.mjs synth --model-dir ../../kbertvits-v3-4spk --provider dml --voice kbot_lin \
+  --text "你好，本地离线语音引擎已经就绪，API v3.0 准备完毕。" --out demo.wav --json</pre>
+
+        <h2 class="sec-h">企业商用合规声明（可直接写入产品 THIRD_PARTY_NOTICES）</h2>
+        <div class="table-wrap">
+          <table class="spec-tbl">
+            <thead>
+              <tr>
+                <th>资产类别</th>
+                <th>具体来源</th>
+                <th>开源许可</th>
+                <th>闭源商业嵌入要求</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>推理运行时与引擎代码</strong></td><td>KBertViTs / <code>@kbertvits/runtime</code></td><td><code>MPL-2.0</code></td><td>不传染闭源业务代码，附源码链接与 NOTICE 即可</td></tr>
+              <tr><td><strong>文本语义编码器</strong></td><td><code>KdaiP/ModernBERT-CJE-tiny</code></td><td><code>MIT</code></td><td>保留 MIT 版权声明</td></tr>
+              <tr><td><strong>24 kHz 声码器权重</strong></td><td><code>FunAudioLLM/Fun-CosyVoice3-0.5B-2512</code></td><td><code>Apache-2.0</code></td><td>保留 Alibaba Inc Apache-2.0 版权声明</td></tr>
+              <tr><td><strong>基础语音与四音色蒸馏</strong></td><td>AISHELL-3 / LibriTTS-R / Qwen3-TTS-1.7B-Base</td><td><code>Apache-2.0</code> / <code>CC-BY-4.0</code></td><td>100% 无 NC/SA 传染，零真人未授权声纹</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+  </section>
+
+</main>
+
+<script>
+  const viewBtns = document.querySelectorAll('[data-view]');
+  const viewPanels = {
+    github: document.getElementById('view-github'),
+    hf: document.getElementById('view-hf'),
+    modelscope: document.getElementById('view-modelscope'),
+  };
+  const themeBtns = document.querySelectorAll('[data-theme-btn]');
+
+  function setView(v) {
+    if (!viewPanels[v]) return;
+    Object.entries(viewPanels).forEach(([k, el]) => el.classList.toggle('active', k === v));
+    viewBtns.forEach(b => {
+      const on = b.dataset.view === v;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  function setTheme(t) {
+    const valid = ['light', 'dark-cobalt', 'dark-charcoal'].includes(t) ? t : 'light';
+    document.body.setAttribute('data-theme', valid);
+    themeBtns.forEach(b => b.classList.toggle('active', b.dataset.themeBtn === valid));
+  }
+
+  viewBtns.forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+  themeBtns.forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeBtn)));
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view')) setView(params.get('view'));
+  if (params.get('theme')) setTheme(params.get('theme'));
+</script>
+</body>
+</html>

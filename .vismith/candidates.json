@@ -1,0 +1,101 @@
+{
+  "brief": "KBertViTs v3 — 面向桌面 AI 助手（KBot/Electron）与开源开发者的 133.81 MiB 零 Python 中英双语非自回归 TTS 引擎（OT-CFM + Apache-2.0 CosyVoice3 HiFTNet，DirectML 31× 实时 / 纯 CPU 2.1× 实时，MPL-2.0 可商用），打造 GitHub 中英 README、HuggingFace 与 ModelScope 模型卡视觉体系",
+  "first_idea": "暗夜音频工作站 DAW 控制台（纯黑底 + 琥珀色电平表 + 等宽系统字）",
+  "rut": [
+    "暗黑紫蓝渐变霓虹声波横幅 + 居中三栏 Emoji 特性卡 + 密密麻麻纯文本 Markdown 表格",
+    "纯白学术论文 LaTeX 风格黑字白底无任何可视化图表的极简文档",
+    "卡通麦克风图标配彩色跳动音频均衡器柱状图"
+  ],
+  "candidates": [
+    {
+      "title": "录音棚母带母盘（Obsidian Mastering Deck）",
+      "family": "阳极氧化黑铝",
+      "idea": "母带工程师的精密示波与频谱监测面板，直观呈现 50 Hz 80-bin Log-Mel 到 24 kHz HiFTNet 无颤音波形合成链路",
+      "paper": "#0A0B0E 曜石黑铝面板",
+      "display_font": "\"Inter\", \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+      "accent": "#F27272 电平峰值珊瑚红",
+      "skeleton": "左声明主标题与核心指标 + 右 50Hz Mel-to-HiFT 实时母带声谱示波面板",
+      "paper_tone": "dark",
+      "paper_hue": "neutral",
+      "display_class": "sans",
+      "accent_band": "red-orange",
+      "commitment": "restrained",
+      "palette": "obsidian-instrument"
+    },
+    {
+      "title": "纯黑电光声学引擎（Cobalt Acoustic Engine）",
+      "family": "OLED 光学黑曜玻璃",
+      "idea": "硬件 GPU 性能发布页的高反差遥测界面，用极净电钴蓝标出 DirectML 0.032 RTF（31× 实时）与纯 CPU 0.471 RTF 的代际优势",
+      "paper": "#050608 纯黑光学玻璃",
+      "display_font": "\"DIN Alternate\", \"Bahnschrift\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+      "accent": "#5C9DFF 电钴遥测蓝",
+      "skeleton": "顶部宽幅 31x RTF 极速指标通栏 + 下方 4-Stage ONNX 管线透视图",
+      "paper_tone": "dark",
+      "paper_hue": "neutral",
+      "display_class": "condensed",
+      "accent_band": "blue",
+      "commitment": "committed",
+      "palette": "cobalt-noir"
+    },
+    {
+      "title": "瑞士精密声学白皮书（Swiss Acoustic Spec Sheet）",
+      "family": "瑞士工程硫酸纸",
+      "idea": "瑞士声学仪器出厂规格书（与兄弟项目 KVoice 形成 KodaX-AI 家族统一辨识），用 1px 精密网格和标尺解剖 133.81 MiB 混合精度权重",
+      "paper": "#FAFAFA 极净瑞士白纸",
+      "display_font": "\"Inter\", \"Helvetica Neue\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+      "accent": "#0062CC 群青校准刻度蓝",
+      "skeleton": "非对称双栏：左大字号规格声明 + 右 133.81 MiB 混合精度权重拆解标尺",
+      "paper_tone": "light",
+      "paper_hue": "neutral",
+      "display_class": "sans",
+      "accent_band": "blue",
+      "commitment": "restrained",
+      "palette": "swiss-mono"
+    },
+    {
+      "title": "暖石声学工艺手册（Warm Studio Acoustic Monograph）",
+      "family": "温润浅石肌理纸",
+      "idea": "录音棚声学调音室的吸音浅石墙与森林绿声压校准刻度，传递零颤音、零 Python 依赖的克制声学工程美学",
+      "paper": "#F7F6F3 温润浅石工作纸面",
+      "display_font": "\"Georgia\", \"Noto Serif SC\", \"Songti SC\", \"SimSun\", serif",
+      "accent": "#0F5C4D 调音室深松绿",
+      "skeleton": "顶部左齐工程叙事 + 横贯全幅的 10-Step OT-CFM 流体频谱刻度带",
+      "paper_tone": "light",
+      "paper_hue": "yellow",
+      "display_class": "text-serif",
+      "accent_band": "green",
+      "commitment": "restrained",
+      "palette": "warm-studio"
+    },
+    {
+      "title": "暖炭母带暗室（Warm Charcoal Mastering Room）",
+      "family": "暖炭胶片与黄铜旋钮",
+      "idea": "高端模拟母带室的暖炭暗场与黄铜暖琥珀刻度，用真实声道标牌展示 4 个商用合规 KBot 音色与纯本地离线 24 kHz 音质",
+      "paper": "#12110F 暖炭母带暗室",
+      "display_font": "\"Baskerville\", \"Georgia\", \"Noto Serif SC\", \"Songti SC\", serif",
+      "accent": "#E09B58 模拟母带暖琥珀",
+      "skeleton": "左置四音色母带声道标签卡 + 右置 DirectML vs CPU 实时倍率柱状标尺",
+      "paper_tone": "dark",
+      "paper_hue": "orange",
+      "display_class": "high-contrast-serif",
+      "accent_band": "yellow",
+      "commitment": "committed",
+      "palette": "warm-charcoal"
+    },
+    {
+      "title": "焦橘开发者声学工坊（Tangerine Audio Foundry）",
+      "family": "工业牛皮校准卡纸",
+      "idea": "面向 Node/Electron 工程师的开源工具铸造厂手册，用焦橘信号色锚定单源 JS G2P → ONNX 零 Python 嵌入链路与合规红线",
+      "paper": "#F8F7F3 暖石工业校准卡纸",
+      "display_font": "\"JetBrains Mono\", \"Cascadia Mono\", \"PingFang SC\", \"Microsoft YaHei\", monospace",
+      "accent": "#C44108 信号焦橘色",
+      "skeleton": "左置单源 JS G2P 到 ONNX 零 Python 代码流 + 右置 31x RTF 与 133.8 MiB 核心仪表卡",
+      "paper_tone": "light",
+      "paper_hue": "yellow",
+      "display_class": "mono",
+      "accent_band": "red-orange",
+      "commitment": "committed",
+      "palette": "tangerine-craft"
+    }
+  ]
+}

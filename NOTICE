@@ -47,3 +47,37 @@ model weights, checkpoints, speaker embeddings, or training datasets:
 Third-party open-source code, algorithms, and runtime dependencies referenced
 or adapted in KBertViTs remain governed by their respective permissive
 licenses. See THIRD_PARTY_NOTICES.md for full attributions and license texts.
+
+========================================================================
+5. Model Provenance (`kbertvits-v3-4spk` & `kbertvits-v3-base`)
+========================================================================
+
+Public KBertViTs v3 release artifacts incorporate or were trained exclusively
+on the following permissive and attribution-only upstream assets
+(zero GPL/AGPL, zero ShareAlike, zero NonCommercial, zero private user audio):
+
+1. ModernBERT-CJE-tiny (`modernbert.onnx`, semantic text encoder)
+   - Upstream: https://huggingface.co/KdaiP/ModernBERT-CJE-tiny
+   - License: MIT License
+
+2. Fun-CosyVoice3 HiFTNet (`hift_vocoder.onnx`, 24 kHz causal vocoder)
+   - Upstream: https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512
+   - Copyright (c) 2024 Alibaba Inc (authors: Xiang Lyu, Kai Hu)
+   - License: Apache License, Version 2.0
+
+3. AISHELL-3 (Mandarin multi-speaker base pretraining corpus)
+   - Upstream: https://www.openslr.org/93/
+   - License: Apache License, Version 2.0
+
+4. LibriTTS-R (English multi-speaker base pretraining corpus)
+   - Upstream: https://www.openslr.org/141/
+   - License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+
+5. Qwen3-TTS-12Hz-1.7B-Base (open teacher for 4 purely fictional KBot voices)
+   - Upstream: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base
+   - License: Apache License, Version 2.0 (anti-distillation-free)
+
+6. Architecture & Runtime References
+   - BertVITS2pp (MIT), Matcha-TTS (MIT), GPT-SoVITS G2P subset (MIT),
+     Stable Audio Tools OobleckDecoder (MIT), onnxruntime-node (MIT),
+     pinyin-pro (MIT), cmu-pronouncing-dictionary (ISC / BSD-2-Clause).

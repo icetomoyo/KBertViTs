@@ -27,4 +27,8 @@ export {
   prepareSegmentBertEncoding,
 } from "./tokenizer.mjs";
 export { encodeWavPcm16 } from "./wav.mjs";
-export { createSynthesizer } from "./synthesizer.mjs";
+export {
+  SUPPORTED_PROVIDERS,
+  createSynthesizer,
+  resolveProviderCandidates,
+} from "./synthesizer.mjs";
