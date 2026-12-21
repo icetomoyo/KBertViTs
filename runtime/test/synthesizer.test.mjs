@@ -12,12 +12,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  DEFAULT_DML_MEL_BUCKETS,
   SUPPORTED_PROVIDERS,
   alignBertFeatures,
   createSynthesizer,
   createTokenizerFromJson,
   encodeWavPcm16,
   loadTokenizer,
+  pickMelBucket,
+  resolveDefaultIntraOpThreads,
   resolveProviderCandidates,
   textToPhones,
 } from "../src/index.mjs";
@@ -1014,4 +1017,185 @@ test("createSynthesizer cross-platform auto/cuda/coreml fallback chains and sess
     () => createSynthesizer({ modelDir: fullDir, provider: "auto", deviceId: -1, ort: mDarwin.ort }),
     RangeError,
   );
+});
+
+test("pickMelBucket and resolveDefaultIntraOpThreads compute cross-platform defaults cleanly", () => {
+  assert.deepEqual(DEFAULT_DML_MEL_BUCKETS, [320, 512]);
+  assert.equal(pickMelBucket(1), 320);
+  assert.equal(pickMelBucket(320), 320);
+  assert.equal(pickMelBucket(321), 512);
+  assert.equal(pickMelBucket(512), 512);
+  assert.equal(pickMelBucket(513), 640);
+  assert.equal(pickMelBucket(640), 640);
+  assert.equal(pickMelBucket(100, null), 100);
+  assert.equal(pickMelBucket(100, []), 100);
+  assert.equal(pickMelBucket(100, [64, 128, 256]), 128);
+
+  // Adaptive CPU threads: avoids Apple Silicon 8-thread P-core oversubscription
+  assert.equal(resolveDefaultIntraOpThreads("cpu", 4), 2);
+  assert.equal(resolveDefaultIntraOpThreads("cpu", 8), 4);
+  assert.equal(resolveDefaultIntraOpThreads("cpu", 10), 5);
+  assert.equal(resolveDefaultIntraOpThreads("cpu", 12), 6);
+  assert.equal(resolveDefaultIntraOpThreads("cpu", 24), 6);
+  // GPU sessions cap CPU-fallback intra-op threads at 2 to prevent spinlock overhead
+  assert.equal(resolveDefaultIntraOpThreads("dml", 24), 2);
+  assert.equal(resolveDefaultIntraOpThreads("cuda", 16), 2);
+  assert.equal(resolveDefaultIntraOpThreads("dml", 1), 1);
+});
+
+test("cfm_hift_v3 DirectML uses hybrid CPU frontend, bucket-pads tMel, slices exact PCM, and supports warmup()", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "kbertvits-v3-bucket-"));
+  const synths = [];
+  t.after(async () => {
+    for (const s of synths) {
+      await s?.close();
+    }
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // Minimal flat cfm_hift_v3 directory (dummy .onnx files since mock ORT intercepts create)
+  const nMels = 4;
+  const hopLength = 8;
+  const bertChannels = 4;
+  const speakerChannels = 6;
+  const hiddenDim = 4;
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({
+      architecture: "cfm_hift_v3",
+      sample_rate: 24000,
+      hop_length: hopLength,
+      n_mels: nMels,
+      bert_channels: bertChannels,
+      speaker_channels: speakerChannels,
+      n_vocab: 512,
+      default_voice: "kbot_lin",
+      mel_mean: [0, 0, 0, 0],
+      mel_std: [1, 1, 1, 1],
+      cfm_defaults: { n_steps: 2, cfg_scale: 0.7, temperature: 0.5 },
+    }),
+    "utf8",
+  );
+  await writeFile(
+    join(dir, "speakers.json"),
+    JSON.stringify({ kbot_lin: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] }),
+    "utf8",
+  );
+  await writeFile(join(dir, "tokenizer.json"), JSON.stringify(buildMiniWordPieceTokenizerJson()), "utf8");
+  for (const name of ["modernbert.onnx", "cfm_encoder.onnx", "cfm_estimator.onnx", "hift_vocoder.onnx"]) {
+    await writeFile(join(dir, name), "mock-onnx", "utf8");
+  }
+
+  const realOrt = await import("onnxruntime-node");
+  const sessionCalls = [];
+  const estimatorShapes = [];
+  const hiftShapes = [];
+  let lastMaskPadTailAllZero = null;
+
+  const mockOrt = {
+    Tensor: realOrt.Tensor,
+    InferenceSession: {
+      async create(modelPath, options) {
+        const file = modelPath.split(/[\\/]/).pop();
+        sessionCalls.push({ file, ep: options.executionProviders[0], logSeverityLevel: options.logSeverityLevel, threads: options.intraOpNumThreads });
+        return {
+          async run(feeds) {
+            if (file === "modernbert.onnx") {
+              const seqLen = feeds.input_ids.dims[1];
+              return { last_hidden_state: new realOrt.Tensor("float32", new Float32Array(seqLen * bertChannels).fill(0.25), [1, seqLen, bertChannels]) };
+            }
+            if (file === "cfm_encoder.onnx") {
+              const numPhones = feeds.phone.dims[1];
+              const tMel = Math.max(3, numPhones);
+              return {
+                mu_exp: new realOrt.Tensor("float32", new Float32Array(nMels * tMel).fill(0.1), [1, nMels, tMel]),
+                cond_exp: new realOrt.Tensor("float32", new Float32Array(hiddenDim * tMel).fill(0.2), [1, hiddenDim, tMel]),
+                mel_mask: new realOrt.Tensor("float32", new Float32Array(tMel).fill(1), [1, 1, tMel]),
+                durations: new realOrt.Tensor("float32", new Float32Array(numPhones).fill(1), [1, numPhones]),
+              };
+            }
+            if (file === "cfm_estimator.onnx") {
+              const [batch, c, tPad] = feeds.x_t.dims;
+              estimatorShapes.push([batch, c, tPad]);
+              const mask = feeds.mel_mask.data;
+              // Check padded region has mask === 0 when tPad > real tMel
+              let tailZero = true;
+              for (let i = Math.floor(tPad / 2); i < tPad; i += 1) {
+                if (mask[i] !== 0) tailZero = false;
+              }
+              lastMaskPadTailAllZero = tailZero;
+              return { velocity: new realOrt.Tensor("float32", new Float32Array(batch * c * tPad).fill(0.05), [batch, c, tPad]) };
+            }
+            if (file === "hift_vocoder.onnx") {
+              const tPad = feeds.mel.dims[2];
+              hiftShapes.push({ mel: [...feeds.mel.dims], noise: [...feeds.source_noise.dims] });
+              const out = new Float32Array(tPad * hopLength);
+              for (let i = 0; i < out.length; i += 1) out[i] = 0.25;
+              return { audio: new realOrt.Tensor("float32", out, [1, out.length]) };
+            }
+            throw new Error(`Unexpected mock model ${file}`);
+          },
+          async release() {},
+        };
+      },
+    },
+  };
+
+  // DirectML v3: hybrid CPU frontend (modernbert + cfm_encoder) + DML acoustic (cfm_estimator + hift)
+  const sDml = await createSynthesizer({
+    modelDir: dir,
+    provider: "dml",
+    deviceId: 0,
+    platform: "win32",
+    ort: mockOrt,
+  });
+  synths.push(sDml);
+  assert.equal(sDml.provider, "dml");
+  assert.deepEqual(sDml.melBuckets, [320, 512]);
+  const epByFile = Object.fromEntries(sessionCalls.map((c) => [c.file, c.ep]));
+  assert.deepEqual(epByFile, {
+    "cfm_encoder.onnx": "cpu",
+    "cfm_estimator.onnx": { name: "dml", deviceId: 0 },
+    "hift_vocoder.onnx": { name: "dml", deviceId: 0 },
+    "modernbert.onnx": "cpu",
+  });
+  for (const call of sessionCalls) {
+    assert.equal(call.logSeverityLevel, 3, "ORT warning spam must be silenced by default");
+  }
+
+  // warmup() compiles primary bucket [320] with 1 ODE step
+  const wRes = await sDml.warmup({ voice: "kbot_lin" });
+  assert.equal(wRes.ok, true);
+  assert.equal(wRes.aborted, false);
+  assert.deepEqual(wRes.warmedBuckets, [320]);
+  assert.equal(estimatorShapes.length, 1);
+  assert.deepEqual(estimatorShapes[0], [2, nMels, 320]);
+  assert.deepEqual(hiftShapes[0], { mel: [1, nMels, 320], noise: [1, 320 * hopLength, 9] });
+  assert.equal(lastMaskPadTailAllZero, true);
+
+  // Real synthesis pads to 320 in estimator/hift, but slices PCM back to exact tMel * hopLength!
+  const g2p = textToPhones("你好");
+  const expectedTMel = Math.max(3, g2p.phoneIds.length);
+  const res = await sDml.synthesize("你好", { voice: "kbot_lin", seed: 7 });
+  assert.equal(res.pcm.length, expectedTMel * hopLength);
+  assert.deepEqual(estimatorShapes[estimatorShapes.length - 1], [2, nMels, 320]);
+
+  // Pre-aborted warmup resolves cleanly without throwing
+  const ac = new AbortController();
+  ac.abort();
+  const wAbort = await sDml.warmup({ signal: ac.signal });
+  assert.equal(wAbort.ok, false);
+  assert.equal(wAbort.aborted, true);
+
+  // CPU provider disables bucket padding by default (no wasted CPU FLOPs)
+  estimatorShapes.length = 0;
+  const sCpu = await createSynthesizer({
+    modelDir: dir,
+    provider: "cpu",
+    ort: mockOrt,
+  });
+  synths.push(sCpu);
+  assert.equal(sCpu.melBuckets, null);
+  await sCpu.synthesize("你好", { voice: "kbot_lin", seed: 7 });
+  assert.deepEqual(estimatorShapes[0], [2, nMels, expectedTMel]);
 });

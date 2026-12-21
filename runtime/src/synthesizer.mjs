@@ -14,6 +14,7 @@
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { cpus } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
@@ -45,6 +46,77 @@ async function releaseSession(session) {
 }
 
 export const SUPPORTED_PROVIDERS = Object.freeze(["auto", "cpu", "dml", "cuda", "coreml"]);
+
+/**
+ * Default Mel-frame (`tMel`, 50 Hz = 20 ms/frame) bucket sizes used on DirectML
+ * so variable-length utterances share pre-compiled DX12/HLSL shaders instead of
+ * triggering multi-second driver shader recompilation on every new sentence length.
+ */
+/**
+ * Default Mel-frame (`tMel`, 50 Hz = 20 ms/frame) bucket sizes used on DirectML.
+ *
+ * ONNX Runtime's DirectML EP locks its fastest GPU graph/allocation plan to the
+ * first shape executed on a session (`cfm_estimator` / `hift_vocoder`), while
+ * other shapes pay a 3-4x dispatch penalty and recompile shaders. Using a single
+ * primary bucket of `320` frames (6.40s — covering ~99% of conversational clauses)
+ * keeps every normal utterance on the pre-compiled DirectML fast path.
+ */
+export const DEFAULT_DML_MEL_BUCKETS = Object.freeze([320, 512]);
+const MEL_BUCKET_OVERFLOW_STEP = 128;
+
+function normalizeMelBuckets(rawBuckets, activeProvider) {
+  if (rawBuckets === undefined) {
+    return activeProvider === "dml" ? DEFAULT_DML_MEL_BUCKETS : null;
+  }
+  if (rawBuckets === false || rawBuckets === null) {
+    return null;
+  }
+  if (!Array.isArray(rawBuckets)) {
+    throw new TypeError("melBuckets must be an array of positive integers, false, or null");
+  }
+  if (rawBuckets.length === 0) {
+    return null;
+  }
+  const unique = new Set();
+  for (const b of rawBuckets) {
+    if (typeof b !== "number" || !Number.isSafeInteger(b) || b <= 0) {
+      throw new RangeError(`Invalid mel bucket '${b}'; expected positive integer`);
+    }
+    unique.add(b);
+  }
+  return Object.freeze([...unique].sort((a, b) => a - b));
+}
+
+/**
+ * Round `tMel` up to the smallest bucket >= `tMel` (or the next multiple of 128
+ * above the largest bucket). Returns `tMel` unchanged when `buckets` is null/empty.
+ */
+export function pickMelBucket(tMel, buckets = DEFAULT_DML_MEL_BUCKETS) {
+  if (!Number.isSafeInteger(tMel) || tMel <= 0) {
+    return tMel;
+  }
+  if (!Array.isArray(buckets) || buckets.length === 0) {
+    return tMel;
+  }
+  for (let i = 0; i < buckets.length; i += 1) {
+    if (buckets[i] >= tMel) {
+      return buckets[i];
+    }
+  }
+  return Math.ceil(tMel / MEL_BUCKET_OVERFLOW_STEP) * MEL_BUCKET_OVERFLOW_STEP;
+}
+
+function padChannelLast(src, channels, tSrc, tDst) {
+  if (tDst === tSrc) {
+    return src;
+  }
+  const dst = new Float32Array(channels * tDst);
+  for (let c = 0; c < channels; c += 1) {
+    const srcOff = c * tSrc;
+    dst.set(src.subarray(srcOff, srcOff + tSrc), c * tDst);
+  }
+  return dst;
+}
 
 function normalizeProvider(provider) {
   if (typeof provider !== "string") {
@@ -149,6 +221,14 @@ export function resolveProviderCandidates(
   return [{ provider: "coreml", ep: "coreml", deviceId: null }, cpuCandidate];
 }
 
+export function resolveDefaultIntraOpThreads(providerName = "cpu", cpuCount = cpus().length) {
+  const logical = Math.max(1, Math.trunc(Number(cpuCount) || 4));
+  if (providerName === "dml" || providerName === "cuda") {
+    return Math.min(2, logical);
+  }
+  return Math.max(2, Math.min(6, Math.floor(logical / 2)));
+}
+
 async function createSessionsForProvider(
   ort,
   {
@@ -162,12 +242,41 @@ async function createSessionsForProvider(
     providerName,
     deviceId,
     intraOpNumThreads,
+    logSeverityLevel = 3,
   },
 ) {
-  const sessionOptions = { executionProviders: [executionProvider] };
-  if (Number.isInteger(intraOpNumThreads) && intraOpNumThreads > 0) {
-    sessionOptions.intraOpNumThreads = intraOpNumThreads;
+  const resolvedThreads =
+    Number.isInteger(intraOpNumThreads) && intraOpNumThreads > 0
+      ? intraOpNumThreads
+      : resolveDefaultIntraOpThreads(providerName);
+  const sessionOptions = {
+    executionProviders: [executionProvider],
+    intraOpNumThreads: resolvedThreads,
+  };
+  if (Number.isInteger(logSeverityLevel) && logSeverityLevel >= 0 && logSeverityLevel <= 4) {
+    sessionOptions.logSeverityLevel = logSeverityLevel;
   }
+
+  // On DirectML for cfm_hift_v3, modernbert (~2ms) and cfm_encoder (~12ms) have
+  // dynamic text/phone lengths and trigger 1-2s DX12 shader recompiles on every
+  // unseen length, while accounting for <0.5% of compute. Keeping these two
+  // tiny frontend graphs on CPU while running the heavy 10-step cfm_estimator
+  // and hift_vocoder on DirectML eliminates frontend shader stalls and cuts
+  // session load time & VRAM usage with identical audio output.
+  const useCpuFrontendForDmlV3 = architecture === "cfm_hift_v3" && providerName === "dml";
+  const frontendThreads =
+    Number.isInteger(intraOpNumThreads) && intraOpNumThreads > 0
+      ? intraOpNumThreads
+      : Math.min(4, resolveDefaultIntraOpThreads("cpu"));
+  const frontendOptions = useCpuFrontendForDmlV3
+    ? {
+        executionProviders: ["cpu"],
+        intraOpNumThreads: frontendThreads,
+        ...(Number.isInteger(logSeverityLevel) && logSeverityLevel >= 0 && logSeverityLevel <= 4
+          ? { logSeverityLevel }
+          : {}),
+      }
+    : sessionOptions;
 
   let vitsSession = null;
   let cfmEncoderSession = null;
@@ -176,14 +285,14 @@ async function createSessionsForProvider(
   let bertSession = null;
   try {
     if (architecture === "cfm_hift_v3") {
-      cfmEncoderSession = await ort.InferenceSession.create(cfmEncoderPath, sessionOptions);
+      cfmEncoderSession = await ort.InferenceSession.create(cfmEncoderPath, frontendOptions);
       cfmEstimatorSession = await ort.InferenceSession.create(cfmEstimatorPath, sessionOptions);
       hiftSession = await ort.InferenceSession.create(hiftPath, sessionOptions);
     } else {
       vitsSession = await ort.InferenceSession.create(vitsPath, sessionOptions);
     }
     if (bertPath) {
-      bertSession = await ort.InferenceSession.create(bertPath, sessionOptions);
+      bertSession = await ort.InferenceSession.create(bertPath, frontendOptions);
     }
     return {
       vitsSession,
@@ -334,6 +443,8 @@ function parseSpeakers(rawSpeakers, speakerChannels, modelDir) {
  *   provider?: "auto" | "cpu" | "dml" | "cuda" | "coreml",
  *   deviceId?: number | null,
  *   intraOpNumThreads?: number,
+ *   logSeverityLevel?: number,
+ *   melBuckets?: number[] | false | null,
  *   platform?: string,
  *   ort?: typeof import("onnxruntime-node"),
  * }} options
@@ -343,6 +454,8 @@ export async function createSynthesizer({
   provider = "cpu",
   deviceId = undefined,
   intraOpNumThreads,
+  logSeverityLevel = 3,
+  melBuckets = undefined,
   platform = process.platform,
   ort: injectedOrt,
 } = {}) {
@@ -424,6 +537,7 @@ export async function createSynthesizer({
     hiftPath,
     bertPath: targetBertPath,
     intraOpNumThreads,
+    logSeverityLevel,
   };
 
   let created = null;
@@ -452,6 +566,7 @@ export async function createSynthesizer({
   bertSession = created.bertSession;
   activeProvider = created.activeProvider;
   activeDeviceId = created.activeDeviceId;
+  const activeMelBuckets = normalizeMelBuckets(melBuckets, activeProvider);
 
   let closed = false;
 
@@ -616,9 +731,9 @@ export async function createSynthesizer({
       const tMel = muExpTensor.dims[2];
       const nMels = config.n_mels;
       const hiddenDim = condExpTensor.dims[1];
-      const muExpData = new Float32Array(muExpTensor.data);
-      const condExpData = new Float32Array(condExpTensor.data);
-      const melMaskData = new Float32Array(melMaskTensor.data);
+      const muExpRaw = new Float32Array(muExpTensor.data);
+      const condExpRaw = new Float32Array(condExpTensor.data);
+      const melMaskRaw = new Float32Array(melMaskTensor.data);
       durations = durationsTensor ? new Float32Array(durationsTensor.data) : new Float32Array(0);
 
       disposeTensor(muExpTensor);
@@ -626,12 +741,28 @@ export async function createSynthesizer({
       disposeTensor(melMaskTensor);
       disposeTensor(durationsTensor);
 
+      // Bucket-pad tMel on DirectML (or when explicit melBuckets are configured)
+      // so variable-length sentences share pre-compiled GPU shaders.
+      const tPad = activeMelBuckets ? pickMelBucket(tMel, activeMelBuckets) : tMel;
+      const muExpData = padChannelLast(muExpRaw, nMels, tMel, tPad);
+      const condExpData = padChannelLast(condExpRaw, hiddenDim, tMel, tPad);
+      const melMaskData = tPad === tMel ? melMaskRaw : padChannelLast(melMaskRaw, 1, tMel, tPad);
+
       const rng = makeRng(seed);
-      const melSize = nMels * tMel;
+      const melSize = nMels * tPad;
       const x = new Float32Array(melSize);
-      fillGaussian(x, rng, temp);
+      if (tPad === tMel) {
+        fillGaussian(x, rng, temp);
+      } else {
+        const xUnpadded = new Float32Array(nMels * tMel);
+        fillGaussian(xUnpadded, rng, temp);
+        for (let c = 0; c < nMels; c += 1) {
+          const srcOff = c * tMel;
+          x.set(xUnpadded.subarray(srcOff, srcOff + tMel), c * tPad);
+        }
+      }
       for (let c = 0; c < nMels; c += 1) {
-        const off = c * tMel;
+        const off = c * tPad;
         for (let t = 0; t < tMel; t += 1) {
           x[off + t] *= melMaskData[t];
         }
@@ -641,21 +772,21 @@ export async function createSynthesizer({
       const batch = useCfg ? 2 : 1;
       const muInData = new Float32Array(batch * melSize);
       muInData.set(muExpData, 0);
-      const condSize = hiddenDim * tMel;
+      const condSize = hiddenDim * tPad;
       const condInData = new Float32Array(batch * condSize);
       condInData.set(condExpData, 0);
       const spkInData = new Float32Array(batch * config.speaker_channels);
       spkInData.set(speakerVec, 0);
-      const maskInData = new Float32Array(batch * tMel);
+      const maskInData = new Float32Array(batch * tPad);
       maskInData.set(melMaskData, 0);
       if (useCfg) {
-        maskInData.set(melMaskData, tMel);
+        maskInData.set(melMaskData, tPad);
       }
 
-      const muInTensor = new ort.Tensor("float32", muInData, [batch, nMels, tMel]);
-      const condInTensor = new ort.Tensor("float32", condInData, [batch, hiddenDim, tMel]);
+      const muInTensor = new ort.Tensor("float32", muInData, [batch, nMels, tPad]);
+      const condInTensor = new ort.Tensor("float32", condInData, [batch, hiddenDim, tPad]);
       const spkInTensor = new ort.Tensor("float32", spkInData, [batch, config.speaker_channels, 1]);
-      const maskInTensor = new ort.Tensor("float32", maskInData, [batch, 1, tMel]);
+      const maskInTensor = new ort.Tensor("float32", maskInData, [batch, 1, tPad]);
       const xInBuf = new Float32Array(batch * melSize);
 
       try {
@@ -671,7 +802,7 @@ export async function createSynthesizer({
           if (useCfg) {
             xInBuf.set(x, melSize);
           }
-          const xTensor = new ort.Tensor("float32", xInBuf, [batch, nMels, tMel]);
+          const xTensor = new ort.Tensor("float32", xInBuf, [batch, nMels, tPad]);
           const tTensor = new ort.Tensor(
             "float32",
             useCfg ? new Float32Array([tCur, tCur]) : new Float32Array([tCur]),
@@ -699,7 +830,7 @@ export async function createSynthesizer({
             if (useCfg) {
               const wCond = 1.0 + cfg;
               for (let c = 0; c < nMels; c += 1) {
-                const off = c * tMel;
+                const off = c * tPad;
                 for (let t = 0; t < tMel; t += 1) {
                   const idx = off + t;
                   const v = wCond * vData[idx] - cfg * vData[melSize + idx];
@@ -708,7 +839,7 @@ export async function createSynthesizer({
               }
             } else {
               for (let c = 0; c < nMels; c += 1) {
-                const off = c * tMel;
+                const off = c * tPad;
                 for (let t = 0; t < tMel; t += 1) {
                   const idx = off + t;
                   x[idx] = (x[idx] + dt * vData[idx]) * melMaskData[t];
@@ -730,11 +861,11 @@ export async function createSynthesizer({
         throw makeAbortError();
       }
 
-      // Denormalize Mel to physical 50 Hz CosyVoice3 Log-Mel
+      // Denormalize Mel to physical 50 Hz CosyVoice3 Log-Mel (padded frames stay 0)
       const melMean = config.mel_mean_f32;
       const melStd = config.mel_std_f32;
       for (let c = 0; c < nMels; c += 1) {
-        const off = c * tMel;
+        const off = c * tPad;
         const m = melMean[c];
         const s = melStd[c];
         for (let t = 0; t < tMel; t += 1) {
@@ -742,11 +873,12 @@ export async function createSynthesizer({
         }
       }
 
-      const wavLen = tMel * config.hop_length;
-      const sourceNoise = new Float32Array(wavLen * 9);
+      const wavLenPad = tPad * config.hop_length;
+      const wavLenExact = tMel * config.hop_length;
+      const sourceNoise = new Float32Array(wavLenPad * 9);
       fillUniform(sourceNoise, rng);
-      const melTensor = new ort.Tensor("float32", x, [1, nMels, tMel]);
-      const noiseTensor = new ort.Tensor("float32", sourceNoise, [1, wavLen, 9]);
+      const melTensor = new ort.Tensor("float32", x, [1, nMels, tPad]);
+      const noiseTensor = new ort.Tensor("float32", sourceNoise, [1, wavLenPad, 9]);
 
       let hiftOutputs;
       try {
@@ -762,8 +894,9 @@ export async function createSynthesizer({
       const audioTensor = hiftOutputs.audio;
       try {
         const rawPcm = audioTensor.data;
-        pcm = new Float32Array(rawPcm.length);
-        for (let i = 0; i < rawPcm.length; i += 1) {
+        const outLen = Math.min(rawPcm.length, wavLenExact);
+        pcm = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i += 1) {
           const v = rawPcm[i];
           pcm[i] = v > 1.0 ? 1.0 : v < -1.0 ? -1.0 : v;
         }
@@ -883,6 +1016,47 @@ export async function createSynthesizer({
     }
   }
 
+  /**
+   * Pre-warm ONNX Runtime sessions, thread pools, and (on DirectML) compile the
+   * primary Mel-bucket GPU shaders so the very first real utterance speaks
+   * without cold shader-compilation latency.
+   *
+   * Safe to cancel via `opts.signal` (resolves cleanly with `{ ok: false, aborted: true }`).
+   */
+  async function warmup({
+    voice = defaultVoice,
+    signal,
+  } = {}) {
+    assertOpen();
+    if (signal?.aborted) {
+      return { ok: false, aborted: true, warmedBuckets: [], warmupMs: 0 };
+    }
+    const t0 = performance.now();
+    try {
+      await synthesize("你好。", { voice, nSteps: 1, seed: 0, signal });
+    } catch (err) {
+      if (err?.name === "AbortError" && signal?.aborted) {
+        return {
+          ok: false,
+          aborted: true,
+          warmedBuckets: [],
+          warmupMs: Math.round(performance.now() - t0),
+        };
+      }
+      throw err;
+    }
+
+    const warmedBuckets =
+      isCfmV3 && activeMelBuckets && activeMelBuckets.length > 0 ? [activeMelBuckets[0]] : [];
+
+    return {
+      ok: true,
+      aborted: false,
+      warmedBuckets,
+      warmupMs: Math.round(performance.now() - t0),
+    };
+  }
+
   async function close() {
     if (closed) return;
     closed = true;
@@ -907,8 +1081,10 @@ export async function createSynthesizer({
     config,
     provider: activeProvider,
     deviceId: activeDeviceId,
+    melBuckets: activeMelBuckets,
     hasBert: Boolean(bertSession),
     listVoices: () => [...voiceNames],
+    warmup,
     synthesize,
     synthesizeStream,
     close,
