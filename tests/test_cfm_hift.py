@@ -184,18 +184,20 @@ def test_cfm_preprocess_train_resume_and_speaker_remap_smoke(tmp_path: Path) -> 
     ):
         wpath = wav_dir / f"u{idx}.wav"
         _write_test_wav(wpath, duration_sec=1.5 + 0.1 * idx, freq_hz=200.0 + 25.0 * idx)
-        records.append(
-            {
-                "id": f"u{idx}",
-                "audio_path": str(wpath),
-                "text": txt,
-                "language": "zh" if idx < 2 else "en",
-                "speaker_id": spk,
-                "source_id": "unit_test",
-                "license": "Apache-2.0",
-                "provenance": "real_public",
-            }
-        )
+        rec = {
+            "id": f"u{idx}",
+            "audio_path": str(wpath),
+            "text": txt,
+            "language": "zh" if idx < 2 else "en",
+            "speaker_id": spk,
+            "source_id": "unit_test",
+            "license": "Apache-2.0",
+            "provenance": "synthetic_open" if idx == 0 else "real_public",
+        }
+        if idx == 0:
+            rec["teacher_model_id"] = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+            rec["anti_distill_free"] = True
+        records.append(rec)
     manifest = tmp_path / "manifest.jsonl"
     manifest.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8")
 

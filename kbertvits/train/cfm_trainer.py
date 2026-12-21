@@ -161,6 +161,8 @@ def preprocess_cfm_dataset(
                 "source_id": rec.source_id,
                 "license": rec.license,
                 "provenance": rec.provenance,
+                "teacher_model_id": rec.teacher_model_id,
+                "anti_distill_free": rec.anti_distill_free,
                 "phone_len": len(phone_ids),
                 "mel_frames": t_mel,
             }
