@@ -1199,3 +1199,150 @@ test("cfm_hift_v3 DirectML uses hybrid CPU frontend, bucket-pads tMel, slices ex
   await sCpu.synthesize("你好", { voice: "kbot_lin", seed: 7 });
   assert.deepEqual(estimatorShapes[0], [2, nMels, expectedTMel]);
 });
+
+test("cfm_hift_v3.1 prosody mode passes dp_noise, punctuation BERT features, naturalGrouping, and cross-chunk pauses", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "kbertvits-v31-prosody-"));
+  const synths = [];
+  t.after(async () => {
+    for (const s of synths) {
+      await s?.close();
+    }
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const nMels = 4;
+  const hopLength = 8;
+  const bertChannels = 4;
+  const speakerChannels = 6;
+  const hiddenDim = 4;
+
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({
+      architecture: "cfm_hift_v3",
+      prosody_version: 2,
+      dp_type: "transformer",
+      bert_punct_features: true,
+      sample_rate: 24000,
+      hop_length: hopLength,
+      n_mels: nMels,
+      bert_channels: bertChannels,
+      speaker_channels: speakerChannels,
+      n_vocab: 512,
+      default_voice: "kbot_lin",
+      mel_mean: [0, 0, 0, 0],
+      mel_std: [1, 1, 1, 1],
+      cfm_defaults: { n_steps: 2, cfg_scale: 0.7, temperature: 0.5, sdp_ratio: 0.35, noise_scale_w: 0.8 },
+    }),
+    "utf8",
+  );
+  await writeFile(
+    join(dir, "speakers.json"),
+    JSON.stringify({ kbot_lin: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] }),
+    "utf8",
+  );
+  await writeFile(join(dir, "tokenizer.json"), JSON.stringify(buildMiniWordPieceTokenizerJson()), "utf8");
+  for (const name of ["modernbert.onnx", "cfm_encoder.onnx", "cfm_estimator.onnx", "hift_vocoder.onnx"]) {
+    await writeFile(join(dir, name), "mock-onnx", "utf8");
+  }
+
+  const realOrt = await import("onnxruntime-node");
+  const seenEncFeeds = [];
+
+  const mockOrt = {
+    Tensor: realOrt.Tensor,
+    InferenceSession: {
+      async create(modelPath) {
+        const file = modelPath.split(/[\\/]/).pop();
+        return {
+          inputNames:
+            file === "cfm_encoder.onnx"
+              ? ["phone", "phone_lengths", "bert", "speaker_embedding", "length_scale", "sdp_ratio", "noise_scale_w", "dp_noise"]
+              : undefined,
+          async run(feeds) {
+            if (file === "modernbert.onnx") {
+              const seqLen = feeds.input_ids.dims[1];
+              return { last_hidden_state: new realOrt.Tensor("float32", new Float32Array(seqLen * bertChannels).fill(0.5), [1, seqLen, bertChannels]) };
+            }
+            if (file === "cfm_encoder.onnx") {
+              seenEncFeeds.push({
+                sdpRatio: feeds.sdp_ratio?.data?.[0],
+                noiseScaleW: feeds.noise_scale_w?.data?.[0],
+                dpNoise: feeds.dp_noise ? Array.from(feeds.dp_noise.data) : null,
+                bert: Array.from(feeds.bert.data),
+              });
+              const numPhones = feeds.phone.dims[1];
+              const tMel = Math.max(4, numPhones);
+              return {
+                mu_exp: new realOrt.Tensor("float32", new Float32Array(nMels * tMel).fill(0.1), [1, nMels, tMel]),
+                cond_exp: new realOrt.Tensor("float32", new Float32Array(hiddenDim * tMel).fill(0.2), [1, hiddenDim, tMel]),
+                mel_mask: new realOrt.Tensor("float32", new Float32Array(tMel).fill(1), [1, 1, tMel]),
+                durations: new realOrt.Tensor("float32", new Float32Array(numPhones).fill(1), [1, numPhones]),
+              };
+            }
+            if (file === "cfm_estimator.onnx") {
+              const [batch, c, tPad] = feeds.x_t.dims;
+              return { velocity: new realOrt.Tensor("float32", new Float32Array(batch * c * tPad).fill(0.05), [batch, c, tPad]) };
+            }
+            if (file === "hift_vocoder.onnx") {
+              const tPad = feeds.mel.dims[2];
+              return { audio: new realOrt.Tensor("float32", new Float32Array(tPad * hopLength).fill(0.2), [1, tPad * hopLength]) };
+            }
+            throw new Error(`Unexpected mock model ${file}`);
+          },
+          async release() {},
+        };
+      },
+    },
+  };
+
+  const synth = await createSynthesizer({ modelDir: dir, provider: "cpu", ort: mockOrt });
+  synths.push(synth);
+  assert.equal(synth.config.prosody_version, 2);
+  assert.equal(synth.config.bert_punct_features, true);
+
+  // Deterministic dp_noise & non-zero punctuation BERT vector on "你好，"
+  await synth.synthesize("你好，", { voice: "kbot_lin", seed: 42 });
+  await synth.synthesize("你好，", { voice: "kbot_lin", seed: 42 });
+  assert.equal(seenEncFeeds.length, 2);
+  assert.ok(Math.abs(seenEncFeeds[0].sdpRatio - 0.35) < 1e-6);
+  assert.ok(Math.abs(seenEncFeeds[0].noiseScaleW - 0.8) < 1e-6);
+  assert.deepEqual(seenEncFeeds[0].dpNoise, seenEncFeeds[1].dpNoise);
+  // Punctuation "," occupies the second-to-last phone (before eop) and must have non-zero BERT feature (0.5)
+  const bertRows = seenEncFeeds[0].bert.length / bertChannels;
+  const punctRowStart = (bertRows - 2) * bertChannels;
+  assert.equal(seenEncFeeds[0].bert[punctRowStart], 0.5, "v3.1 must preserve punctuation BERT features");
+
+  // Streaming defaults to naturalGrouping=true AND appendPause=true for prosody_version>=2
+  const chunks = [];
+  for await (const ch of synth.synthesizeStream("好的。马上好。\n\n第二段第一行\n第二段第二行", {
+    voice: "kbot_lin",
+    seed: 1,
+  })) {
+    chunks.push(ch);
+  }
+  assert.equal(chunks.length, 3);
+  assert.equal(chunks[0].clause, "好的。马上好。");
+  assert.equal(chunks[0].boundary, "paragraph");
+  assert.equal(chunks[0].pauseAfterMs, 480);
+  assert.equal(chunks[1].clause, "第二段第一行");
+  assert.equal(chunks[1].boundary, "newline");
+  assert.equal(chunks[1].pauseAfterMs, 340);
+  assert.equal(chunks[2].boundary, "end");
+  assert.equal(chunks[2].pauseAfterMs, 0);
+  // Appended 480 ms silence at 24000 Hz = 11520 extra trailing zeros on chunk 0
+  assert.ok(chunks[0].pcm.length > 11520);
+  assert.equal(chunks[0].pcm[chunks[0].pcm.length - 1], 0);
+
+  // Single-shot synthesize() also preserves newline & paragraph pauses (even without trailing punct!)
+  const singleMulti = await synth.synthesize("今日待办\n第一件修问题\n\n全部完成", {
+    voice: "kbot_lin",
+    seed: 1,
+  });
+  const singleJoined = await synth.synthesize("今日待办第一件修问题全部完成", {
+    voice: "kbot_lin",
+    seed: 1,
+  });
+  // Expect at least 340ms + 480ms = 820ms (~19680 samples) more silence than unseparated text
+  assert.ok(singleMulti.pcm.length >= singleJoined.pcm.length + 18000);
+});

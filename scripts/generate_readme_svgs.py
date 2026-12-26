@@ -81,16 +81,16 @@ def render_hero(t: dict[str, str], lang: str) -> str:
         else "Embeds directly in Electron / Node apps — zero Python, PyTorch, or FFmpeg."
     )
     desc2 = (
-        "133.81 MiB 混合精度 7 文件离线包 · 体积小 2.8× · 四音色开箱即用。"
+        "144.77 MiB 混合精度 7 文件离线包 · 体积小 2.6× · 原生自然停顿与换气。"
         if zh
-        else "133.81 MiB int8-hybrid ONNX bundle (2.8× smaller than MOSS-Nano) · 4 voices."
+        else "144.77 MiB int8-hybrid ONNX bundle (2.6× smaller than MOSS) · natural cadence."
     )
     kpi1_l = "DirectML GPU 加速" if zh else "DirectML GPU Speed"
     kpi1_s = "核显 4× · 5080 最高 35×" if zh else "iGPU 4× · 5080 ≤35×"
     kpi2_l = "纯 CPU 自适应 6 线程" if zh else "Pure CPU (6T Auto)"
-    kpi2_s = "Win 2.1× · M2 Max 2.6×" if zh else "Win 2.1× · M2 2.6×"
+    kpi2_s = "Win 2.2× · M2 Max 2.6×" if zh else "Win 2.2× · M2 2.6×"
     kpi3_l = "MiB 全离线 ONNX 包" if zh else "MiB Offline ONNX"
-    kpi3_s = "比 MOSS-Nano 小 2.8×" if zh else "2.8× smaller vs MOSS"
+    kpi3_s = "比 MOSS-Nano 小 2.6×" if zh else "2.6× smaller vs MOSS"
 
     rail_hdr = (
         "混合精度合成轨 · int8-hybrid (FP32 Compute)"
@@ -148,7 +148,7 @@ def render_hero(t: dict[str, str], lang: str) -> str:
   <g transform="translate(40, 40)">
     <rect x="0" y="0" width="286" height="28" rx="6" fill="{t['well']}" stroke="{t['stroke']}" stroke-width="1"/>
     <circle cx="16" cy="14" r="4.2" fill="{t['success']}"/>
-    <text x="28" y="18.5" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink2']}">KodaX-AI · KBertViTs v3 · MPL-2.0</text>
+    <text x="28" y="18.5" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink2']}">KodaX-AI · KBertViTs v3.1 · MPL-2.0</text>
 
     <text x="0" y="80" font-family="{FONT_DISP}" font-size="38" font-weight="600" letter-spacing="-0.03em" fill="{t['ink1']}">KBertViTs</text>
     <text x="0" y="120" font-family="{FONT_DISP}" font-size="22" font-weight="500" letter-spacing="-0.015em" fill="{t['ink1']}">{title_sub}</text>
@@ -171,7 +171,7 @@ def render_hero(t: dict[str, str], lang: str) -> str:
     </g>
     <line x1="342" y1="248" x2="342" y2="310" stroke="{t['stroke']}" stroke-width="1"/>
     <g transform="translate(356, 266)">
-      <text x="0" y="0" font-family="{FONT_MONO}" font-size="22" font-weight="600" fill="{t['success']}">133.8</text>
+      <text x="0" y="0" font-family="{FONT_MONO}" font-size="22" font-weight="600" fill="{t['success']}">144.8</text>
       <text x="0" y="22" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{t['ink2']}">{kpi3_l}</text>
       <text x="0" y="40" font-family="{FONT_MONO}" font-size="11.5" font-weight="500" fill="{t['ink3']}">{kpi3_s}</text>
     </g>
@@ -179,17 +179,17 @@ def render_hero(t: dict[str, str], lang: str) -> str:
 
   <g transform="translate(586, 36)">
     <text x="0" y="16" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink2']}">{rail_hdr}</text>
-    <text x="436" y="16" text-anchor="end" font-family="{FONT_MONO}" font-size="11.5" font-weight="600" fill="{t['accent']}">Mel-L1 Δ 0.0235</text>
+    <text x="436" y="16" text-anchor="end" font-family="{FONT_MONO}" font-size="11.5" font-weight="600" fill="{t['accent']}">Mel-L1 Δ 0.0155</text>
 
     <rect x="0" y="32" width="436" height="36" rx="6" fill="{t['well']}" stroke="{t['stroke']}" stroke-width="1"/>
-    <rect x="3" y="35" width="60" height="30" rx="4" fill="{t['panel']}" stroke="{t['stroke_strong']}" stroke-width="1"/>
-    <text x="33" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" font-weight="600" fill="{t['ink1']}">19.0M</text>
-    <rect x="67" y="35" width="44" height="30" rx="4" fill="{t['panel']}" stroke="{t['stroke_strong']}" stroke-width="1"/>
-    <text x="89" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" font-weight="600" fill="{t['ink1']}">9.2M</text>
-    <rect x="115" y="35" width="174" height="30" rx="4" fill="{t['accent_soft']}" stroke="{t['accent']}" stroke-width="1.25"/>
-    <text x="202" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="11" font-weight="600" fill="{t['accent']}">OT-CFM · 58.0M INT8</text>
-    <rect x="293" y="35" width="140" height="30" rx="4" fill="{t['success_soft']}" stroke="{t['success']}" stroke-width="1.25"/>
-    <text x="363" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="11" font-weight="600" fill="{t['success']}">HiFT · 46.3M FP16</text>
+    <rect x="3" y="35" width="58" height="30" rx="4" fill="{t['panel']}" stroke="{t['stroke_strong']}" stroke-width="1"/>
+    <text x="32" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" font-weight="600" fill="{t['ink1']}">19.0M</text>
+    <rect x="65" y="35" width="60" height="30" rx="4" fill="{t['panel']}" stroke="{t['stroke_strong']}" stroke-width="1"/>
+    <text x="95" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" font-weight="600" fill="{t['ink1']}">20.2M</text>
+    <rect x="129" y="35" width="166" height="30" rx="4" fill="{t['accent_soft']}" stroke="{t['accent']}" stroke-width="1.25"/>
+    <text x="212" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="11" font-weight="600" fill="{t['accent']}">OT-CFM · 58.0M INT8</text>
+    <rect x="299" y="35" width="134" height="30" rx="4" fill="{t['success_soft']}" stroke="{t['success']}" stroke-width="1.25"/>
+    <text x="366" y="54" text-anchor="middle" font-family="{FONT_MONO}" font-size="11" font-weight="600" fill="{t['success']}">HiFT · 46.3M FP16</text>
 
     <text x="0" y="85" font-family="{FONT_MONO}" font-size="11" font-weight="500" fill="{t['ink3']}">{leg_l}</text>
     <text x="436" y="85" text-anchor="end" font-family="{FONT_MONO}" font-size="11" font-weight="600" fill="{t['success']}">{leg_r}</text>
@@ -213,47 +213,47 @@ def render_hero(t: dict[str, str], lang: str) -> str:
 def render_benchmarks(t: dict[str, str], lang: str) -> str:
     zh = lang == "zh"
     l_title = (
-        "端侧体积与同机速度对比：KBertViTs v3 vs 主流开源 TTS"
+        "端侧体积与同机速度对比：KBertViTs v3.1 vs 主流开源 TTS"
         if zh
-        else "Desktop Footprint &amp; Speed: KBertViTs v3 vs Open-Source TTS"
+        else "Desktop Footprint &amp; Speed: KBertViTs v3.1 vs Open-Source TTS"
     )
     l_sub = (
-        "体积为官方/实测离线权重 · 耗时为同机同 Node 进程 4 句实测（越短越好）"
+        "体积为官方/实测离线权重 · 耗时为同机同 Node 进程实测（越短越好）"
         if zh
-        else "Official/measured weights · Same-machine 4-prompt Node latency (lower is better)"
+        else "Official/measured weights · Same-machine Node latency (lower is better)"
     )
 
     sec1 = "1. 离线权重体积全景对比（比例尺 0 – 3.6 GB）" if zh else "1. Offline Footprint Landscape (0 – 3.6 GB Scale)"
-    sec1_badge = "比 CosyVoice3 小 26×" if zh else "26× Smaller vs Cosy3"
-    f_kbert = "KBertViTs v3 (110M · 零 Python) — 133.8 MiB (1×)" if zh else "KBertViTs v3 (110M · 0 Python) — 133.8 MiB (1×)"
-    f_moss = "MOSS-TTS-Nano-INT8 (AR) — 375.9 MiB (2.8×)"
+    sec1_badge = "比 CosyVoice3 小 24×" if zh else "24× Smaller vs Cosy3"
+    f_kbert = "KBertViTs v3.1 (110.9M · 零 Python) — 144.8 MiB (1×)" if zh else "KBertViTs v3.1 (110.9M · 0 Python) — 144.8 MiB (1×)"
+    f_moss = "MOSS-TTS-Nano-INT8 (AR) — 375.9 MiB (2.6×)"
     f_qwen_in = "Qwen3-TTS 0.6B Q8 + audio.cpp"
-    f_qwen_out = "1.65 GiB (12.6×)"
-    f_cosy = "Fun-CosyVoice3-0.5B (PyTorch) — ~3.4+ GB (~26×)"
+    f_qwen_out = "1.65 GiB (11.7×)"
+    f_cosy = "Fun-CosyVoice3-0.5B (PyTorch) — ~3.4+ GB (~24×)"
 
     sec2 = "2. 同机 4 句平均耗时对比（Core Ultra 7 / RTX 5080）" if zh else "2. Same-Machine 4-Prompt Latency (Ultra 7 / RTX 5080)"
     sec2_badge = "5080 快 16× · CPU 快 1.55×" if zh else "16× 5080 · 1.55× CPU"
-    s2_dml = "KBertViTs v3 · DirectML (RTX 5080)"
-    s2_dml_v = "0.34 s 均值 · ≤6.4s 桶 ~170 ms (最高 35×)" if zh else "0.34 s avg · ≤6.4s ~170 ms (≤35×)"
-    s2_cpu = "KBertViTs v3 · 纯 CPU 4 线程" if zh else "KBertViTs v3 · Pure CPU 4T"
-    s2_cpu_v = "3.49 s 均值 (6T 2.1× · M2 Max 2.6×)" if zh else "3.49 s avg (6T 2.1× · M2 2.6×)"
+    s2_dml = "KBertViTs v3.1 · DirectML (RTX 5080)"
+    s2_dml_v = "0.30 s (7s句) · ≤6.4s 桶 ~170 ms (最高 35×)" if zh else "0.30 s (7s clip) · ≤6.4s ~170 ms (≤35×)"
+    s2_cpu = "KBertViTs v3.1 · 纯 CPU 6T / 4T" if zh else "KBertViTs v3.1 · Pure CPU 6T / 4T"
+    s2_cpu_v = "6T RTF 0.46 (2.2×) · M2 Max 2.6×" if zh else "6T RTF 0.46 (2.2×) · M2 2.6×"
     s2_moss = "MOSS-TTS-Nano-INT8 · CPU 4 线程 (AR)" if zh else "MOSS-TTS-Nano-INT8 · CPU 4T (AR)"
     s2_moss_v = "5.42 s 均值 (RTF 0.62 · 仅 CPU)" if zh else "5.42 s avg (RTF 0.62 · CPU only)"
 
-    sec3 = "3. 语速与时长稳定度（4 句均值，无自回归拖尾）" if zh else "3. Pacing &amp; Duration Stability (Zero AR Drift)"
-    s3_k = "KBertViTs v3：均值 5.97 s（5.2–7.3 s 节奏紧凑）" if zh else "KBertViTs v3: 5.97 s mean (5.2–7.3 s crisp pacing)"
-    s3_m = "MOSS-Nano AR：均值 8.68 s（7.8–9.0 s，拖长 +45%）" if zh else "MOSS-Nano AR: 8.68 s mean (7.8–9.0 s, +45% drag)"
+    sec3 = "3. v3.1 原生停顿与韵律节奏（20 句实测，零人工拼接）" if zh else "3. v3.1 Native Multi-Sentence Cadence (20-Clip Bench)"
+    s3_k = "v3.1 原生停顿：。！？ 447–509 ms · ，、 335–365 ms · 换行 340–480 ms" if zh else "v3.1 native pauses: .?! 447–509 ms · , 335–365 ms · breaks 340–480 ms"
+    s3_m = "MOSS-Nano AR：均值 8.68 s（拖长 +45%，不可控韵律漂移）" if zh else "MOSS-Nano AR: 8.68 s mean (+45% drag, uncontrolled AR pacing)"
 
-    r_title = "133.81 MiB 混合精度权重拆解（总计 109.9M 参数）" if zh else "133.81 MiB int8-hybrid Anatomy (109.9M Params)"
+    r_title = "144.77 MiB 混合精度权重拆解（总计 110.9M 参数）" if zh else "144.77 MiB int8-hybrid Anatomy (110.9M Params)"
     r_sub = (
-        "声学主干 INT8 (4×压缩) + 复用 CosyVoice3 HiFTNet FP16"
+        "声学主干 INT8 + Encoder/HiFTNet FP16 (零时长漂移)"
         if zh
-        else "INT8 acoustic backbone + CosyVoice3 HiFTNet FP16/F0-FP32"
+        else "INT8 CFM/BERT + FP16 Encoder &amp; HiFTNet (0 duration drift)"
     )
     parity_txt = (
-        "PyTorch vs ORT 对齐门禁：Mel-L1 0.0235 · 时长 Δ 0.0 帧"
+        "PyTorch vs ORT 对齐门禁：Mel-L1 0.0155 · 时长 Δ 0.0 帧"
         if zh
-        else "PyTorch vs ORT Parity: Mel-L1 0.0235 · Dur Δ 0.0f"
+        else "PyTorch vs ORT Parity: Mel-L1 0.0155 · Dur Δ 0.0f"
     )
     rss_txt = (
         "跨平台 6T CPU：Win 2.1× · M2 Max 2.6× · Linux 2.8×"
@@ -364,16 +364,16 @@ def render_benchmarks(t: dict[str, str], lang: str) -> str:
       <rect x="0" y="21" width="141" height="12" rx="3" fill="{t['success']}"/>
     </g>
     <g transform="translate(0, 164)">
-      <text x="0" y="13" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink1']}">modernbert.onnx (19.6M)</text>
-      <text x="408" y="13" text-anchor="end" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink2']}">19.02 MiB · INT8</text>
+      <text x="0" y="13" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink1']}">cfm_encoder + meta (10.4M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink2']}">21.43 MiB · FP16/JSON</text>
       <rect x="0" y="21" width="408" height="12" rx="3" fill="{t['track']}"/>
-      <rect x="0" y="21" width="58" height="12" rx="3" fill="{t['ink2']}"/>
+      <rect x="0" y="21" width="60" height="12" rx="3" fill="{t['ink2']}"/>
     </g>
     <g transform="translate(0, 214)">
-      <text x="0" y="13" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink1']}">cfm_encoder + meta (9.3M)</text>
-      <text x="408" y="13" text-anchor="end" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink3']}">10.46 MiB · INT8/JSON</text>
+      <text x="0" y="13" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink1']}">modernbert.onnx (19.5M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{t['ink3']}">19.02 MiB · INT8</text>
       <rect x="0" y="21" width="408" height="12" rx="3" fill="{t['track']}"/>
-      <rect x="0" y="21" width="32" height="12" rx="3" fill="{t['ink3']}"/>
+      <rect x="0" y="21" width="54" height="12" rx="3" fill="{t['ink3']}"/>
     </g>
 
     <!-- Verified Engineering Receipts -->
@@ -403,15 +403,15 @@ def render_architecture(t: dict[str, str], lang: str) -> str:
         else "@kbertvits/runtime In-Process Streaming Pipeline (Node ESM &gt;= 22.13 · onnxruntime-node)"
     )
     n1 = ("1. 单源纯 JS G2P", "中英文本前端", "pinyin-pro + CMUdict", "变调 · 技术词规范化", "分句流式切分") if zh else ("1. Single-Source JS G2P", "ZH/EN Text Frontend", "pinyin-pro + CMUdict", "Tone sandhi &amp; norm", "Clause splitter")
-    n2 = ("2. 语义编码器", "ModernBERT-tiny", "19.02 MiB · INT8", "256-d word2ph 对齐", "MIT License") if zh else ("2. Semantic Encoder", "ModernBERT-tiny", "19.02 MiB · INT8", "256-d word2ph pool", "MIT License")
-    n3 = ("3. 音素与时长", "CFM Encoder", "9.22 MiB · INT8", "8L RoPE + 3L DP", "512-d 音色注入") if zh else ("3. Phoneme &amp; Dur", "CFM Encoder", "9.22 MiB · INT8", "8L RoPE + 3L DP", "512-d speaker emb")
+    n2 = ("2. 语义编码器", "ModernBERT-tiny", "19.02 MiB · INT8", "256-d 含标点语义", "MIT License") if zh else ("2. Semantic Encoder", "ModernBERT-tiny", "19.02 MiB · INT8", "256-d w/ punct BERT", "MIT License")
+    n3 = ("3. 音素与韵律", "CFM Encoder", "20.18 MiB · FP16", "8L + 2L Trans-DP", "自然停顿与换气") if zh else ("3. Phoneme &amp; Prosody", "CFM Encoder", "20.18 MiB · FP16", "8L + 2L Trans-DP", "Natural pauses")
     n4 = ("4. 50Hz Mel 生成", "OT-CFM Estimator", "57.99 MiB · INT8", "10-Step ODE · CFG 0.7", "AbortSignal 步级打断") if zh else ("4. 50Hz Mel Flow", "OT-CFM Estimator", "57.99 MiB · INT8", "10-Step ODE · CFG 0.7", "AbortSignal per step")
     n5 = ("5. 24kHz 声码器", "HiFTNet Vocoder", "46.34 MiB · FP16", "F0 FP32 · 零颤音", "Apache-2.0") if zh else ("5. 24kHz Vocoder", "HiFTNet Vocoder", "46.34 MiB · FP16", "FP32 F0 · 0 tremolo", "Apache-2.0")
 
     foot_l_t = "AI 原生音色微调（CLI + SKILL.md，零 WebUI）" if zh else "AI-Native Voice Fine-Tuning (CLI + SKILL.md, Zero WebUI)"
-    foot_l_s = "prepare-voice → preprocess-cfm → train-cfm (132.6 MiB 底模) → export" if zh else "prepare-voice → preprocess-cfm → train-cfm (132.6 MiB base) → export"
+    foot_l_s = "prepare-voice → preprocess-cfm → train-cfm (134.9 MiB 底模) → export" if zh else "prepare-voice → preprocess-cfm → train-cfm (134.9 MiB base) → export"
     foot_r_t = "KodaX-AI 全离线双工语音栈（100% 零 Python）" if zh else "KodaX-AI Offline Duplex Stack (100% Zero Python)"
-    foot_r_s = "听：KVoice (17.26 MB 轮次检测)  +  说：KBertViTs (133.81 MiB TTS)" if zh else "Listen: KVoice (17.26 MB EOT)  +  Speak: KBertViTs (133.81 MiB TTS)"
+    foot_r_s = "听：KVoice (17.26 MB 轮次检测)  +  说：KBertViTs v3.1 (144.77 MiB TTS)" if zh else "Listen: KVoice (17.26 MB EOT)  +  Speak: KBertViTs v3.1 (144.77 MiB TTS)"
 
     return f'''<svg viewBox="0 0 1056 308" width="1056" height="308" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KBertViTs v3 Zero-Python Architecture">
   <rect x="0.5" y="0.5" width="1055" height="307" rx="12" fill="{t['bg']}" stroke="{t['stroke']}" stroke-width="1"/>

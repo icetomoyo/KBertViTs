@@ -20,11 +20,13 @@ import pytest
 
 from kbertvits.distill import (
     BILINGUAL_CLONE_PROMPTS,
+    MULTISENTENCE_PROSODY_PROMPTS,
     augment_voice_corpus,
     canonicalize_asr_text,
     clone_voice,
     compute_cer,
     load_augmentation_prompts,
+    load_prosody_prompts,
     resolve_teacher_python,
     score_candidates_with_asr,
 )
@@ -48,6 +50,13 @@ def _write_clean_wav(path: Path, duration_sec: float = 3.0, sr: int = 24000) -> 
 
 def test_bilingual_prompt_corpus_is_balanced_and_supports_custom_files(tmp_path: Path) -> None:
     assert len(BILINGUAL_CLONE_PROMPTS) >= 150
+    assert len(MULTISENTENCE_PROSODY_PROMPTS) >= 90
+    prosody = load_prosody_prompts(count=30)
+    assert len(prosody) == 30
+    assert {item["language"] for item in prosody} == {"zh", "en", "mix"}
+    assert all(any(p in item["text"][:-1] for p in "。！？.!?；;：:") for item in prosody)
+    assert sum(any(p in item["text"][:-1] for p in "。！？.!?") for item in prosody) >= 20
+
     sample = load_augmentation_prompts(count=30)
     assert len(sample) == 30
     langs = {item["language"] for item in sample}

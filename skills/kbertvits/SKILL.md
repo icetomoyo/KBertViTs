@@ -14,15 +14,15 @@ KBertViTs is a clean-room, **MPL-2.0**, zero-WebUI, agent-first bilingual (`zh` 
 ## 1. Zero-Python Synthesis & Benchmarking (Node)
 
 ```powershell
-# Download 133.81 MiB 4-voice offline ONNX bundle (HuggingFace or ModelScope)
+# Download 144.77 MiB 4-voice offline ONNX bundle (HuggingFace or ModelScope)
 hf download icetomoyo/kbertvits-v3-4spk --local-dir ./kbertvits-v3-4spk
 # or: modelscope download --model icetomoyo/kbertvits-v3-4spk --local_dir ./kbertvits-v3-4spk
 
-# Synthesize 24 kHz WAV (provider: auto|cpu|dml|cuda|coreml; optional --device-id for multi-GPU)
+# Synthesize 24 kHz WAV (provider: auto|cpu|dml|cuda|coreml; optional --device-id, --pause-scale)
 node runtime/cli.mjs synth `
   --model-dir ./kbertvits-v3-4spk `
   --provider auto --voice kbot_lin `
-  --text "你好，本地离线语音引擎已经就绪，API v3.0 准备完毕。" `
+  --text "你好，本地离线语音引擎已经就绪。API v3.1 准备完毕！" `
   --out out.wav --json
 
 # Benchmark end-to-end RTF & peak RSS (auto / cpu / dml / cuda / coreml)
@@ -35,7 +35,7 @@ Built-in voices in `kbertvits-v3-4spk`: `kbot_lin` (default ZH/EN female), `kbot
 
 ---
 
-## 2. 15-Second Voice Cloning (Agent-Driven Popup Recorder + Isolated Open Teacher -> 133 MiB ONNX)
+## 2. 15-Second Voice Cloning (Agent-Driven Popup Recorder + Isolated Open Teacher -> 145 MiB ONNX)
 
 **Agent Execution Protocol (NEVER dump CLI commands for the user to run manually)**:
 When a user asks to clone their voice (e.g., *"帮我克隆我的声音"* / *"clone my voice"*):
@@ -62,7 +62,7 @@ python -m kbertvits.distill clone `
   --record-dir ./work/my_voice_rec `
   --work-dir ./work/my_voice_clone `
   --out-onnx ./exports/my_voice_onnx `
-  --base-ckpt ./exports/release/kbertvits-v3-base/kbertvits-v3-base.pt `
+  --base-ckpt ./exports/release/kbertvits-v3.1-base/kbertvits-v3.1-base.pt `
   --hift ./pretrained/cosyvoice3-hift/hift.pt `
   --count 120 --max-steps 1500 --quant int8-hybrid --json
 ```
@@ -73,7 +73,7 @@ Tip: Pass `--record` directly to `python -m kbertvits.distill clone` to launch t
 
 ## 3. Direct Studio Voice Fine-Tuning (Single GPU, No Teacher)
 
-KBertViTs v3 customizes new voices via **single-GPU fine-tuning** from the compact EMA base checkpoint (`kbertvits-v3-base.pt`, `~133 MiB` FP16) rather than inference-time zero-shot cloning. Prepare a folder of authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` sidecars (or a TSV/CSV/JSONL `--transcripts` file), then run the 4-step pipeline:
+KBertViTs v3.1 customizes new voices via **single-GPU fine-tuning** from the compact EMA base checkpoint (`kbertvits-v3.1-base.pt`, `134.91 MiB` FP16) rather than inference-time zero-shot cloning. Prepare a folder of authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` sidecars (or a TSV/CSV/JSONL `--transcripts` file), then run the 4-step pipeline:
 
 ```powershell
 # 1. Build & validate a DATA_POLICY.md-compliant manifest.jsonl from your voice folder
@@ -92,11 +92,11 @@ python -m kbertvits.train preprocess-cfm `
   --cache-dir ./work/cfm_cache `
   --bert KdaiP/ModernBERT-CJE-tiny --json
 
-# 3. Single-GPU AMP fine-tuning from kbertvits-v3-base.pt (zero GAN instability)
+# 3. Single-GPU AMP fine-tuning from kbertvits-v3.1-base.pt (zero GAN instability)
 python -m kbertvits.train train-cfm `
   --cache-dir ./work/cfm_cache `
   --output-dir ./work/cfm_ckpt `
-  --finetune-from ./kbertvits-v3-base.pt `
+  --finetune-from ./kbertvits-v3.1-base.pt `
   --max-steps 2000 --batch-size 16 --learning-rate 1e-4 `
   --cache-in-memory --save-interval 500 --json
 
@@ -112,7 +112,7 @@ python -m kbertvits.export `
 Optional helpers:
 - **Strip a compact fine-tuning base checkpoint** from a full training checkpoint (removes optimizer/scheduler states):
   ```powershell
-  python -m kbertvits.train strip-base --checkpoint <full_ckpt.pt> --out kbertvits-v3-base.pt --dtype fp16 --json
+  python -m kbertvits.train strip-base --checkpoint <full_ckpt.pt> --out kbertvits-v3.1-base.pt --dtype fp16 --json
   ```
 - **Audit any existing manifest** against `DATA_POLICY.md` (exits `2` on any NC/SA/commercial-API/rip violation):
   ```powershell

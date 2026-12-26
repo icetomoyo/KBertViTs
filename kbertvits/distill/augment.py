@@ -52,9 +52,13 @@ def resolve_teacher_python(
     *,
     repo_root: Path | None = None,
 ) -> Path:
-    """Locate the isolated teacher Python interpreter (defaults to ``.venv-teacher``)."""
+    """Locate the isolated teacher Python interpreter (defaults to ``.venv-teacher``).
+
+    Uses ``os.path.abspath`` instead of ``Path.resolve()`` so POSIX virtualenv
+    ``bin/python`` symlinks are preserved and Python locates ``pyvenv.cfg``.
+    """
     if explicit is not None and str(explicit).strip():
-        candidate = Path(explicit).expanduser().resolve()
+        candidate = Path(os.path.abspath(os.path.expanduser(str(explicit))))
         if not candidate.is_file():
             raise FileNotFoundError(f"Specified --teacher-python does not exist: {candidate}")
         return candidate
@@ -66,7 +70,7 @@ def resolve_teacher_python(
         candidates.append(root / ".venv-teacher" / "bin" / "python")
     for path in candidates:
         if path.is_file():
-            return path.resolve()
+            return Path(os.path.abspath(str(path)))
 
     raise FileNotFoundError(
         "Isolated teacher environment '.venv-teacher' not found.\n"
@@ -111,12 +115,29 @@ def _run_teacher_subprocess(
     if overwrite:
         cmd.append("--overwrite")
 
+    from collections import deque
+
     env = dict(os.environ)
     env.setdefault("PYTHONUTF8", "1")
-    proc = subprocess.run(cmd, env=env, check=False)
-    if proc.returncode != 0:
+    tail_lines: deque[str] = deque(maxlen=30)
+    proc = subprocess.Popen(
+        cmd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        print(line, file=sys.stderr, end="", flush=True)
+        tail_lines.append(line.rstrip("\r\n"))
+    rc = proc.wait()
+    if rc != 0:
+        tail = "\n".join(tail_lines)
         raise RuntimeError(
-            f"Isolated teacher worker failed with exit code {proc.returncode}: {' '.join(cmd)}"
+            f"Isolated teacher worker failed with exit code {rc}: {' '.join(cmd)}\n"
+            f"--- worker output tail ---\n{tail}"
         )
 
 

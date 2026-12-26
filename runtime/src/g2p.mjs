@@ -194,9 +194,9 @@ const VOICELESS_CONSONANTS = new Set(["P", "T", "K", "F", "TH", "S", "SH", "CH"]
 const PUNCT_MAP = Object.freeze({
   "，": ",",
   ",": ",",
-  "、": ",",
-  "：": ",",
-  ":": ",",
+  "、": "SP",
+  "：": ";",
+  ":": ";",
   "。": ".",
   ".": ".",
   "？": "?",
@@ -1080,4 +1080,158 @@ export function splitClauses(text, { maxChars = 36 } = {}) {
   }
 
   return clauses.length > 0 ? clauses : [clean];
+}
+
+const STRONG_END_RE = /[。！？!?]|\.(?=$)/u;
+const MEDIUM_END_RE = /[；;：:—–\-…~～]$/u;
+const WEAK_END_RE = /[，,、]$/u;
+
+/**
+ * Estimate a natural acoustic pause (in milliseconds) after a synthesized chunk
+ * based on its trailing boundary type.
+ */
+export function computeBoundaryPauseMs(
+  clauseText,
+  { isParagraphEnd = false, isNewlineEnd = false, pauseScale = 1.0 } = {},
+) {
+  const scale = Number.isFinite(pauseScale) && pauseScale >= 0 ? pauseScale : 1.0;
+  if (scale === 0) return 0;
+  if (isParagraphEnd) return Math.round(480 * scale);
+  if (isNewlineEnd) return Math.round(340 * scale);
+  const s = String(clauseText ?? "").trim();
+  if (!s) return 0;
+  if (STRONG_END_RE.test(s)) return Math.round(320 * scale);
+  if (MEDIUM_END_RE.test(s)) return Math.round(200 * scale);
+  if (WEAK_END_RE.test(s)) return Math.round(140 * scale);
+  return Math.round(120 * scale);
+}
+
+/**
+ * Split text into non-empty lines while recording whether the break after each
+ * line is a blank-line paragraph break (`"paragraph"`), a single line break
+ * (`"newline"`), or the end of text (`"end"`).
+ */
+export function splitLinesWithBreaks(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return [];
+
+  const blocks = [];
+  const rawLines = raw.split(/\r?\n/);
+  let i = 0;
+  while (i < rawLines.length) {
+    const trimmed = rawLines[i].trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+    let blankCount = 0;
+    let j = i + 1;
+    while (j < rawLines.length && rawLines[j].trim() === "") {
+      blankCount += 1;
+      j += 1;
+    }
+    const breakType = j >= rawLines.length ? "end" : blankCount > 0 ? "paragraph" : "newline";
+    blocks.push({ text: trimmed, breakType });
+    i = j;
+  }
+  return blocks;
+}
+
+/**
+ * Plan natural speech chunks for streaming / multi-sentence synthesis.
+ *
+ * Strategy:
+ * - Preserves blank-line paragraph breaks (`\n\n` -> 480 ms) and single line breaks
+ *   (`\n` -> 340 ms) without ever merging across line breaks.
+ * - Keeps the very first chunk short (`firstMaxChars`) for low time-to-first-audio,
+ *   while merging ultra-short openers (e.g. "好的。") with the next short clause so
+ *   conversational rhythm stays connected.
+ * - Merges subsequent adjacent sentences within the same line/paragraph up to `maxChars`
+ *   (~44 chars ≈ 5–6s, fitting inside DirectML's 320-frame bucket) so the acoustic
+ *   model natively synthesizes cross-sentence intonation and natural breath.
+ * - Attaches recommended `pauseAfterMs` for cross-chunk boundaries (`0` on the final chunk).
+ *
+ * @param {string} text
+ * @param {{
+ *   firstMaxChars?: number,
+ *   maxChars?: number,
+ *   minMergeChars?: number,
+ *   mergeSentences?: boolean,
+ *   pauseScale?: number,
+ * }} [options]
+ * @returns {Array<{ text: string, boundary: "paragraph" | "newline" | "sentence" | "clause" | "end", pauseAfterMs: number }>}
+ */
+export function planSpeechChunks(
+  text,
+  {
+    firstMaxChars = 24,
+    maxChars = 44,
+    minMergeChars = 10,
+    mergeSentences = true,
+    pauseScale = 1.0,
+  } = {},
+) {
+  const blocks = splitLinesWithBreaks(text);
+  if (blocks.length === 0) return [];
+
+  const planned = [];
+  for (let bIdx = 0; bIdx < blocks.length; bIdx += 1) {
+    const { text: blockText, breakType } = blocks[bIdx];
+    const isLastBlock = bIdx === blocks.length - 1;
+    const atomic = splitClauses(blockText, { maxChars });
+
+    let grouped;
+    if (!mergeSentences) {
+      grouped = atomic;
+    } else {
+      grouped = [];
+      for (const clause of atomic) {
+        if (grouped.length === 0) {
+          grouped.push(clause);
+          continue;
+        }
+        const isFirstChunk = planned.length === 0 && grouped.length === 1;
+        const limit = isFirstChunk ? firstMaxChars : maxChars;
+        const prev = grouped[grouped.length - 1];
+        const joiner = /[A-Za-z0-9.,!?;:]$/.test(prev) && /^[A-Za-z0-9]/.test(clause) ? " " : "";
+        const combinedLen = prev.length + joiner.length + clause.length;
+
+        const shouldMerge = isFirstChunk
+          ? prev.length <= minMergeChars && combinedLen <= limit
+          : combinedLen <= limit;
+
+        if (shouldMerge) {
+          grouped[grouped.length - 1] = `${prev}${joiner}${clause}`;
+        } else {
+          grouped.push(clause);
+        }
+      }
+    }
+
+    for (let cIdx = 0; cIdx < grouped.length; cIdx += 1) {
+      const chunkText = grouped[cIdx];
+      const isLastInBlock = cIdx === grouped.length - 1;
+      const isVeryLast = isLastBlock && isLastInBlock;
+      let boundary = "end";
+      if (!isVeryLast) {
+        if (isLastInBlock) {
+          boundary = breakType === "paragraph" ? "paragraph" : "newline";
+        } else if (STRONG_END_RE.test(chunkText)) {
+          boundary = "sentence";
+        } else {
+          boundary = "clause";
+        }
+      }
+      const pauseAfterMs = isVeryLast
+        ? 0
+        : computeBoundaryPauseMs(chunkText, {
+            isParagraphEnd: boundary === "paragraph",
+            isNewlineEnd: boundary === "newline",
+            pauseScale,
+          });
+      planned.push({ text: chunkText, boundary, pauseAfterMs });
+    }
+  }
+
+  return planned;
 }

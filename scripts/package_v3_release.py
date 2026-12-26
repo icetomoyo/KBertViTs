@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_ONNX_DIR = ROOT / "exports" / "kbot_4spk_v3_onnx"
-DEFAULT_BASE_CKPT = ROOT / "checkpoints" / "kbot_4spk_cfm" / "checkpoint_step_8000.pt"
+DEFAULT_ONNX_DIR = ROOT / "exports" / "kbot_4spk_v3_1_onnx"
+DEFAULT_BASE_CKPT = ROOT / "exports" / "release" / "kbertvits-v3.1-base" / "kbertvits-v3.1-base.pt"
 DEFAULT_RELEASE_ROOT = ROOT / "exports" / "release"
 
 ONNX_BUNDLE_FILES: tuple[str, ...] = (
@@ -38,11 +38,13 @@ ONNX_BUNDLE_FILES: tuple[str, ...] = (
 )
 
 SAMPLE_SOURCES: list[tuple[str, Path]] = [
-    ("kbot_lin_mix_pr.wav", ROOT / "outputs" / "kbot_v3_node_cpu" / "node_cpu_kbot_lin_mix_pr.wav"),
-    ("kbot_lin_greeting.wav", ROOT / "outputs" / "kbot_v3_node_cpu" / "node_cpu_kbot_lin_greeting.wav"),
-    ("kbot_mio_warm.wav", ROOT / "outputs" / "kbot_v3_node_cpu" / "node_cpu_kbot_mio_warm.wav"),
-    ("kbot_chen_en.wav", ROOT / "outputs" / "kbot_v3_node_cpu" / "node_cpu_kbot_chen_en.wav"),
-    ("kbot_su_lively.wav", ROOT / "outputs" / "kbot_v3_node_cpu" / "node_cpu_kbot_su_lively.wav"),
+    ("kbot_lin_mix_pr.wav", ROOT / "outputs" / "kbot_v3_1_release_samples" / "kbot_lin_v3_1_mix.wav"),
+    ("kbot_mio_warm.wav", ROOT / "outputs" / "kbot_v3_1_release_samples" / "kbot_mio_v3_1_warm.wav"),
+    ("kbot_chen_en.wav", ROOT / "outputs" / "kbot_v3_1_release_samples" / "kbot_chen_v3_1_en.wav"),
+    ("kbot_su_lively.wav", ROOT / "outputs" / "kbot_v3_1_release_samples" / "kbot_su_v3_1_lively.wav"),
+    ("kbot_lin_multiline.wav", ROOT / "outputs" / "kbot_v3_1_release_samples" / "kbot_lin_v3_1_multiline.wav"),
+    ("prosody_v3_1_lin.wav", ROOT / "outputs" / "kbot_v3_1_node_verify" / "v3_1_lin_single.wav"),
+    ("prosody_v3_0_lin.wav", ROOT / "outputs" / "kbot_v3_1_node_verify" / "v3_0_lin_compare.wav"),
     ("ab_01_zh_kbertvits.wav", ROOT / "outputs" / "ab_vs_moss" / "01_zh_assistant_kbertvits_v3_cpu.wav"),
     ("ab_01_zh_moss_nano.wav", ROOT / "outputs" / "ab_vs_moss" / "01_zh_assistant_moss_nano_int8_cpu.wav"),
     ("ab_02_mix_kbertvits.wav", ROOT / "outputs" / "ab_vs_moss" / "02_zh_en_tech_kbertvits_v3_cpu.wav"),
@@ -61,13 +63,13 @@ def sha256_file(path: Path) -> str:
 def render_hf_readme(file_ledger: dict[str, dict[str, Any]], total_mib: float, repo_id: str) -> str:
     rows = []
     roles = {
-        "modernbert.onnx": ("Per-channel INT8 / FP32", "ModernBERT-CJE-tiny semantic encoder (MIT)"),
-        "cfm_encoder.onnx": ("Per-channel INT8 / FP32", "8L RoPE TextEncoder + 3L Duration Predictor"),
+        "modernbert.onnx": ("Per-channel INT8 / FP32", "ModernBERT-CJE-tiny semantic encoder w/ punct BERT (MIT)"),
+        "cfm_encoder.onnx": ("**FP16** / FP32", "8L RoPE TextEncoder + 2L Transformer Prosody DP (0-frame drift)"),
         "cfm_estimator.onnx": ("Per-channel INT8 / FP32", "8L 384d OT-CFM DiT velocity estimator (10-Step)"),
         "hift_vocoder.onnx": ("**FP16 (F0 FP32)** / FP32", "Fun-CosyVoice3 HiFTNet 24 kHz vocoder (Apache-2.0)"),
         "tokenizer.json": ("JSON", "Pure-JS HuggingFace tokenizer vocabulary"),
         "speakers.json": ("FP32 512-d × 4", "4 locked commercial-clean KBot voices"),
-        "config.json": ("JSON", "`architecture: cfm_hift_v3`, Mel stats & ODE defaults"),
+        "config.json": ("JSON", "`architecture: cfm_hift_v3`, `prosody_version: 2`, Mel stats & defaults"),
     }
     for name in ONNX_BUNDLE_FILES:
         info = file_ledger[name]
@@ -100,40 +102,47 @@ tags:
   - real-time
 ---
 
-# KBertViTs v3 — 134 MB Zero-Python Bilingual TTS (2.1× CPU · up to 35× GPU · 24 kHz)
+# KBertViTs v3.1 · 145 MB Natural-Cadence Bilingual TTS (2.2× CPU · up to 35× GPU)
 
 <p>
   <a href="https://github.com/icetomoyo/KBertViTs"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-icetomoyo%2FKBertViTs-171717?style=flat-square&logo=github" /></a>
   <a href="https://modelscope.cn/models/{repo_id}"><img alt="ModelScope" src="https://img.shields.io/badge/ModelScope-%E5%9B%BD%E5%86%85%E9%AB%98%E9%80%9F%E9%95%9C%E5%83%8F-624AFF?style=flat-square" /></a>
   <img alt="Bundle {total_mib:.2f} MiB" src="https://img.shields.io/badge/Offline%20Bundle-{total_mib:.2f}%20MiB%20ONNX-0062CC?style=flat-square" />
-  <img alt="Speed 2.1x CPU to 35x GPU" src="https://img.shields.io/badge/Speed-2.1%C3%97%20CPU%20%C2%B7%204%C3%97%20iGPU%20%C2%B7%20up%20to%2035%C3%97%20GPU-166534?style=flat-square" />
+  <img alt="Speed 2.2x CPU to 35x GPU" src="https://img.shields.io/badge/Speed-2.2%C3%97%20CPU%20%C2%B7%204%C3%97%20iGPU%20%C2%B7%20up%20to%2035%C3%97%20GPU-166534?style=flat-square" />
   <img alt="License MPL-2.0" src="https://img.shields.io/badge/License-MPL--2.0-166534?style=flat-square" />
 </p>
 
-<img alt="KBertViTs v3 Overview" src="assets/hero-light.svg" width="100%" />
+<img alt="KBertViTs v3.1 Overview" src="assets/hero-light.svg" width="100%" />
 
-**`{repo_id}`** is a high-speed, lightweight, commercial-safe **Mandarin / English / Code-Switching (`zh-en`)** 24 kHz non-autoregressive TTS model (**ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**) packed into just **`{total_mib:.2f} MiB`** (`int8-hybrid` ONNX) — delivering **`2.1×–2.8×` real-time on pure CPU** (Windows / Apple M2 Max / Linux aarch64), **`4.0×` on Intel iGPU**, and **up to `35×` on RTX 5080 DirectML** (`~170 ms` steady per clause) with direct Electron / Node.js embedding (no Python, PyTorch, or FFmpeg required).
+**`{repo_id}`** (`v3.1`, requires `@kbertvits/runtime >= 0.1.3`) is a compact (`110.85M` params, **`{total_mib:.2f} MiB`**), commercial-safe **Mandarin / English / Code-Switching (`zh-en`)** 24 kHz non-autoregressive TTS model (**ModernBERT-CJE-tiny + 2L RoPE Transformer Prosody DP + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**). Compared to `v3.0`, **`v3.1` upgrades multi-sentence cadence, breathing, and newline/paragraph pauses** natively via a full-utterance Transformer duration predictor, contextual punctuation ModernBERT features, `SP`/`;` pause tiers, and multi-sentence training — delivering **`2.2×–2.8×` real-time on pure CPU**, **`4.0×` on Intel iGPU**, and **up to `35×` on RTX 5080 DirectML** (`Mel-L1 Δ = 0.0155`, duration diff `0.0` frames).
 
-**`{repo_id}`** 是轻量高速、可商用的**中英双语 / 混读** 24 kHz 非自回归语音合成模型（完整包仅 `{total_mib:.2f} MiB`，纯 CPU `2.1×–2.8×` 实时 / Intel 核显 `4.0×` 实时 / RTX 5080 DirectML 最高 `35×` 实时，内置 4 个商用合规音色，支持纯 Node/Electron 进程内直接嵌入）。完整源码、AI 原生音色微调 CLI 与 Skill 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
+**`{repo_id}`（`v3.1` 自然韵律版，需配套 `@kbertvits/runtime >= 0.1.3`）** 是轻量高速、可商用的**中英双语 / 混读** 24 kHz 非自回归语音合成模型（`110.85M` 参数，完整四音色包 **`{total_mib:.2f} MiB`**）：升级全句 RoPE Transformer 韵律时长预测器与标点 ModernBERT 语义特征，原生掌握两三句连读的自然停顿与换气，同时支持列表单换行与空行分段停顿。完整源码与 15 秒一键克隆 CLI 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
 
 ---
 
-## Audio Samples / 四音色与同机 A/B 在线试听 (`24 kHz`, Pure Node Runtime)
+## Audio Samples / v3.1 自然停顿、四音色与对比试听 (`24 kHz`, Pure Node Runtime)
 
-All clips below were synthesized directly by `node runtime/cli.mjs` with zero post-processing:
+All clips below were synthesized directly by `node runtime/cli.mjs` (`v0.1.3`) with zero post-processing:
 
-### Built-in 4 Commercial-Clean Voices
+### v3.1 Natural Multi-Sentence Pauses &amp; Built-in 4 Commercial-Clean Voices
 
-| Voice ID | Role &amp; Languages | Audition (`24 kHz` WAV) |
+| Voice / Showcase | Role &amp; Languages | Audition (`24 kHz` WAV) |
 |---|---|---|
-| **`kbot_lin`** *(default)* | Lin (林清) · Clear natural female · `zh / en / zh-en` | <audio controls src="samples/kbot_lin_mix_pr.wav"></audio> |
-| **`kbot_mio`** | Mio (暖暖) · Warm conversational female · `zh / zh-en` | <audio controls src="samples/kbot_mio_warm.wav"></audio> |
-| **`kbot_chen`** | Chen (陈默) · Steady broadcast male · `zh / en` | <audio controls src="samples/kbot_chen_en.wav"></audio> |
-| **`kbot_su`** | Su (苏悦) · Lively expressive female · `zh / zh-en` | <audio controls src="samples/kbot_su_lively.wav"></audio> |
+| **`kbot_lin`** *(default)* | Lin (林清) · Multi-sentence ZH-EN + `：` / `、` pauses | <audio controls src="samples/kbot_lin_mix_pr.wav"></audio> |
+| **`kbot_mio`** | Mio (暖暖) · Warm 3-sentence conversational cadence | <audio controls src="samples/kbot_mio_warm.wav"></audio> |
+| **`kbot_chen`** | Chen (陈默) · Steady multi-sentence EN + colon/comma pauses | <audio controls src="samples/kbot_chen_en.wav"></audio> |
+| **`kbot_su`** | Su (苏悦) · Lively 2-sentence expressive rhythm | <audio controls src="samples/kbot_su_lively.wav"></audio> |
+| **`kbot_lin` · Multi-line &amp; Paragraph** | Heading + unpunctuated `\n` list + `\n\n` paragraph + 2 sentences | <audio controls src="samples/kbot_lin_multiline.wav"></audio> |
+
+### v3.0 vs v3.1 Cadence Comparison (Same 3-Sentence Prompt, Same Seed)
+
+| Prompt | `KBertViTs v3.1` *(Native Pauses &amp; Breath)* | `KBertViTs v3.0` *(Previous Conv1d DP)* |
+|---|---|---|
+| `"好的。我马上帮你处理，大概两分钟就能跑完。你先喝口水歇一会儿吧！"` | `6.04s` (`+0.68s` natural inter-sentence breath)<br/><audio controls src="samples/prosody_v3_1_lin.wav"></audio> | `5.36s` (tighter transitions)<br/><audio controls src="samples/prosody_v3_0_lin.wav"></audio> |
 
 ### Head-to-Head A/B vs `MOSS-TTS-Nano-INT8` (Same Machine, Same Node Process, 4T CPU)
 
-| Prompt | `KBertViTs v3` (`133.81 MiB`, Non-AR) | `MOSS-TTS-Nano-INT8` (`375.93 MiB`, AR) |
+| Prompt | `KBertViTs v3` (`Non-AR`) | `MOSS-TTS-Nano-INT8` (`375.93 MiB`, AR) |
 |---|---|---|
 | **Case 1 · ZH Assistant** ("你好，我是你的本地离线语音助手...") | `3.27s` CPU 4T / `204ms` RTX 5080 DML · `5.74s` audio<br/><audio controls src="samples/ab_01_zh_kbertvits.wav"></audio> | `5.59s` CPU 4T · `9.04s` audio (`+57%` drag)<br/><audio controls src="samples/ab_01_zh_moss_nano.wav"></audio> |
 | **Case 2 · ZH-EN Tech Mix** ("今天的 PR review 已经整理好了，API v3.0...") | `4.35s` CPU 4T / `759ms` RTX 5080 DML (`512f`) · `7.26s` audio<br/><audio controls src="samples/ab_02_mix_kbertvits.wav"></audio> | `5.82s` CPU 4T · `8.96s` audio<br/><audio controls src="samples/ab_02_mix_moss_nano.wav"></audio> |
@@ -160,11 +169,11 @@ All clips below were synthesized directly by `node runtime/cli.mjs` with zero po
 
 | Engine / Backend | Params | Offline Footprint | Latency / RTF | Runtime Stack |
 |---|---:|---:|---|---|
-| **`KBertViTs v3` — DirectML GPU** *(Ours)* | **`109.9M`** | **`133.81 MiB`** (`1×`) | **RTX 5080 `~170 ms` (up to `35×`)** · **Intel iGPU `~1.5 s` (`4.0×`)** | **Zero Python** (in-process Node ESM) |
-| **`KBertViTs v3` — Pure CPU 6T / 4T** *(Ours)* | **`109.9M`** | **`133.81 MiB`** (`1×`) | **Win `2.1×` · M2 Max `2.6×` · Linux `2.8×`** / `3.49 s` 4T avg (`1.55×` vs MOSS) | **Zero Python** (`757–760 MiB` RSS) |
-| `MOSS-TTS-Nano-INT8` — CPU 4T (AR) | `~100M+` | `375.93 MiB` (`2.8×`) | `5.42 s` 4-case avg (`0.624 RTF`, `+45%` AR drag) | Node ONNX (CPU-only AR KV-cache) |
-| `Qwen3-TTS-0.6B-CustomVoice` (`Q8_0`) | `~0.9B` | `1.59 GiB` + `56 MiB` (`12.6×`) | Vulkan GPU / heavy multi-core CPU | External `audio.cpp` C++ HTTP sidecar |
-| `Fun-CosyVoice3-0.5B-2512` | `~1.0B+` | `~3.4+ GB` (`~26×`) | Server / discrete CUDA GPU | Python + PyTorch + CUDA + FFmpeg |
+| **`KBertViTs v3.1` — DirectML GPU** *(Ours)* | **`110.9M`** | **`144.77 MiB`** (`1×`) | **RTX 5080 `~170–298 ms` (`24×–35×`)** · **Intel iGPU `~1.5 s` (`4.0×`)** | **Zero Python** (in-process Node ESM) |
+| **`KBertViTs v3.1` — Pure CPU 6T** *(Ours)* | **`110.9M`** | **`144.77 MiB`** (`1×`) | **Win `2.2×` · M2 Max `2.6×` · Linux `2.8×`** | **Zero Python** (`764 MiB` RSS) |
+| `MOSS-TTS-Nano-INT8` — CPU 4T (AR) | `~100M+` | `375.93 MiB` (`2.6×`) | `5.42 s` 4-case avg (`0.624 RTF`, `+45%` AR drag) | Node ONNX (CPU-only AR KV-cache) |
+| `Qwen3-TTS-0.6B-CustomVoice` (`Q8_0`) | `~0.9B` | `1.59 GiB` + `56 MiB` (`11.7×`) | Vulkan GPU / heavy multi-core CPU | External `audio.cpp` C++ HTTP sidecar |
+| `Fun-CosyVoice3-0.5B-2512` | `~1.0B+` | `~3.4+ GB` (`~24×`) | Server / discrete CUDA GPU | Python + PyTorch + CUDA + FFmpeg |
 
 ---
 
@@ -174,7 +183,7 @@ All clips below were synthesized directly by `node runtime/cli.mjs` with zero po
 |---|---:|---|---|---|
 {table_md}
 
-*Acoustic backbone (`modernbert`, `cfm_encoder`, `cfm_estimator`) uses Per-Channel INT8 weights with FP32 compute (`Mel-L1 Δ = 0.0235`, duration diff `0.0` frames); HiFTNet vocoder stays **FP16 + FP32 F0** for zero tremolo.*
+*Heavy compute modules (`modernbert`, `cfm_estimator`) use Per-Channel INT8 weights with FP32 compute, while `cfm_encoder` (`FP16`) and HiFTNet vocoder (`FP16 + FP32 F0`) stay in half/full precision for **`0.0`-frame duration drift**, **`Mel-L1 Δ = 0.0155`**, and zero tremolo.*
 
 ---
 
@@ -216,7 +225,7 @@ await synth.close();
 
 ### Customize Your Own Voice (AI-Native Single-GPU Fine-Tuning)
 
-Download the compact `132.58 MiB` EMA base checkpoint (`icetomoyo/kbertvits-v3-base`) and follow [`skills/kbertvits/SKILL.md`](https://github.com/icetomoyo/KBertViTs/blob/main/skills/kbertvits/SKILL.md) (`prepare-voice` → `preprocess-cfm` → `train-cfm` → `export`).
+Download the compact `134.91 MiB` EMA base checkpoint (`icetomoyo/kbertvits-v3-base`) and follow [`skills/kbertvits/SKILL.md`](https://github.com/icetomoyo/KBertViTs/blob/main/skills/kbertvits/SKILL.md) (`record` → `augment` → `preprocess-cfm` → `train-cfm` → `export`).
 
 ---
 
@@ -231,13 +240,13 @@ Download the compact `132.58 MiB` EMA base checkpoint (`icetomoyo/kbertvits-v3-b
 def render_modelscope_readme(file_ledger: dict[str, dict[str, Any]], total_mib: float, repo_id: str) -> str:
     rows = []
     roles = {
-        "modernbert.onnx": ("Per-channel INT8 / FP32", "ModernBERT-CJE-tiny 语义编码器（MIT）"),
-        "cfm_encoder.onnx": ("Per-channel INT8 / FP32", "8 层 RoPE 音素编码器 + 3 层时长预测器"),
+        "modernbert.onnx": ("Per-channel INT8 / FP32", "ModernBERT-CJE-tiny 语义编码器（含标点上下文，MIT）"),
+        "cfm_encoder.onnx": ("**FP16** / FP32", "8 层 RoPE 音素编码器 + 2 层 Transformer 韵律时长预测器（零帧漂移）"),
         "cfm_estimator.onnx": ("Per-channel INT8 / FP32", "8 层 384d OT-CFM DiT 速度估计器（10-Step）"),
         "hift_vocoder.onnx": ("**FP16（F0 保 FP32）** / FP32", "Fun-CosyVoice3 HiFTNet 24 kHz 声码器（Apache-2.0）"),
         "tokenizer.json": ("JSON", "纯 JS HuggingFace 分词词表"),
         "speakers.json": ("FP32 512 维 × 4", "4 个开箱商用合规 KBot 音色向量"),
-        "config.json": ("JSON", "`architecture: cfm_hift_v3`、Mel 统计量与默认参数"),
+        "config.json": ("JSON", "`architecture: cfm_hift_v3`、`prosody_version: 2`、Mel 统计量与默认参数"),
     }
     for name in ONNX_BUNDLE_FILES:
         info = file_ledger[name]
@@ -267,38 +276,45 @@ tags:
   - 中英混读
 ---
 
-# KBertViTs v3 — 134 MB 零 Python 中英语音合成（CPU 2.1× · 核显 4× · 独显最高 35× · 24 kHz）
+# KBertViTs v3.1 · 145 MB 自然停顿中英语音合成（CPU 2.2× · 最高 35× 实时）
 
 <p>
   <a href="https://github.com/icetomoyo/KBertViTs"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-icetomoyo%2FKBertViTs-171717?style=flat-square&logo=github" /></a>
   <a href="https://huggingface.co/{repo_id}"><img alt="HuggingFace" src="https://img.shields.io/badge/HuggingFace-%E5%85%A8%E7%90%83%E8%8A%82%E7%82%B9-FFD21E?style=flat-square&logo=huggingface&logoColor=14161A" /></a>
   <img alt="离线包 {total_mib:.2f} MiB" src="https://img.shields.io/badge/%E7%A6%BB%E7%BA%BF%E5%8C%85-{total_mib:.2f}%20MiB%20ONNX-0062CC?style=flat-square" />
-  <img alt="跨平台实测速度" src="https://img.shields.io/badge/%E9%80%9F%E5%BA%A6-CPU%202.1%C3%97%20%C2%B7%20%E6%A0%B8%E6%98%BE%204%C3%97%20%C2%B7%20%E7%8B%AC%E6%98%BE%E6%9C%80%E9%AB%98%2035%C3%97-166534?style=flat-square" />
+  <img alt="跨平台实测速度" src="https://img.shields.io/badge/%E9%80%9F%E5%BA%A6-CPU%202.2%C3%97%20%C2%B7%20%E6%A0%B8%E6%98%BE%204%C3%97%20%C2%B7%20%E7%8B%AC%E6%98%BE%E6%9C%80%E9%AB%98%2035%C3%97-166534?style=flat-square" />
   <img alt="MPL-2.0 可商用" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-MPL--2.0%20%E5%8F%AF%E5%95%86%E7%94%A8-166534?style=flat-square" />
 </p>
 
-<img alt="KBertViTs v3 中文概览" src="assets/hero-zh-light.svg" width="100%" />
+<img alt="KBertViTs v3.1 中文概览" src="assets/hero-zh-light.svg" width="100%" />
 
-**`{repo_id}`** 是 **KodaX-AI** 开源的轻量高速、可商用**普通话 / 英语 / 中英混读（`zh-en`）** 24 kHz 非自回归语音合成模型（**ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**）：完整四音色离线包仅 **`{total_mib:.2f} MiB`**（`int8-hybrid`），在纯 CPU 即可稳定达到 **`2.1×–2.8×` 实时**（Windows / Apple M2 Max / Linux aarch64），Windows Intel 核显达 **`4.0×` 实时**，RTX 5080 DirectML 最高可达 **`35×` 实时**（`~170 ms` 零抖动），可通过 `@kbertvits/runtime` 直接嵌入 Electron / Node 桌面应用（首发 **KBot**），无需安装 Python、PyTorch 或 FFmpeg。
+**`{repo_id}`（`v3.1` 自然韵律版，需配套 `@kbertvits/runtime >= 0.1.3`）** 是 **KodaX-AI** 开源的轻量高速、可商用**普通话 / 英语 / 中英混读（`zh-en`）** 24 kHz 非自回归语音合成模型（`110.85M` 参数，完整四音色包 **`{total_mib:.2f} MiB`**）：升级**全句 RoPE Transformer 韵律时长预测器 + 标点 ModernBERT 上下文特征 + `SP`/`;` 停顿分级 + 多句原生语料训练**，彻底解决多句连读缺乏停顿与节奏偏赶问题，同时支持无标点换行（`340 ms`）与空行分段（`480 ms`）自然停顿。纯 CPU `2.2×–2.8×` 实时，Intel 核显 `4.0×` 实时，RTX 5080 DirectML 最高 `35×` 实时。
 
-完整源码、AI 原生单卡音色微调 CLI 与 `SKILL.md` 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
+完整源码、15 秒一键克隆 CLI 与 `SKILL.md` 见 [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)。
 
 ---
 
-## 四音色与同机 A/B 在线试听（`24 kHz` 纯 Node 实机直出）
+## v3.1 自然停顿、四音色与对比试听（`24 kHz` 纯 Node 实机直出）
 
-### 4 个内置商用合规音色
+### 4 个内置商用合规音色（`v3.1` 原生多句节奏与多段换行）
 
-| 音色 ID | 角色与语种 | 在线试听（24 kHz WAV） |
+| 音色 / 场景 | 角色与停顿亮点 | 在线试听（24 kHz WAV） |
 |---|---|---|
-| **`kbot_lin`** *（默认）* | 林清 · 知性自然女声 · 中 / 英 / 混读 | <audio controls src="samples/kbot_lin_mix_pr.wav"></audio> |
-| **`kbot_mio`** | 暖暖 · 温暖亲和女声 · 中 / 中英口语 | <audio controls src="samples/kbot_mio_warm.wav"></audio> |
-| **`kbot_chen`** | 陈默 · 沉稳清晰男声 · 中 / 英播报 | <audio controls src="samples/kbot_chen_en.wav"></audio> |
-| **`kbot_su`** | 苏悦 · 活泼轻快女声 · 中 / 中英交互 | <audio controls src="samples/kbot_su_lively.wav"></audio> |
+| **`kbot_lin`** *（默认）* | 林清 · 中英混读多句 + `：` / `、` 顿挫 | <audio controls src="samples/kbot_lin_mix_pr.wav"></audio> |
+| **`kbot_mio`** | 暖暖 · 温暖三句连读自然呼吸 | <audio controls src="samples/kbot_mio_warm.wav"></audio> |
+| **`kbot_chen`** | 陈默 · 英文多句播报 + 冒号逗号停顿 | <audio controls src="samples/kbot_chen_en.wav"></audio> |
+| **`kbot_su`** | 苏悦 · 轻快双句自然起伏 | <audio controls src="samples/kbot_su_lively.wav"></audio> |
+| **`kbot_lin` · 换行与分段** | 无标点标题 + 列表单换行 `\n` + 空行分段 `\n\n` + 双句连读 | <audio controls src="samples/kbot_lin_multiline.wav"></audio> |
+
+### 同句对比：`v3.1` 自然韵律版 vs `v3.0`（同词同种子直出）
+
+| 测试句 | `KBertViTs v3.1` *（原生句间停顿与换气）* | `KBertViTs v3.0` *（旧版 Conv1d DP）* |
+|---|---|---|
+| `"好的。我马上帮你处理，大概两分钟就能跑完。你先喝口水歇一会儿吧！"` | 时长 `6.04s`（原生多出 `~0.68s` 句间呼吸与停顿）<br/><audio controls src="samples/prosody_v3_1_lin.wav"></audio> | 时长 `5.36s`（句间衔接偏紧）<br/><audio controls src="samples/prosody_v3_0_lin.wav"></audio> |
 
 ### 同机同进程 A/B 对比：`KBertViTs v3` vs 自回归 `MOSS-TTS-Nano-INT8`
 
-| 测试句 | `KBertViTs v3`（`133.81 MiB`，非自回归） | `MOSS-TTS-Nano-INT8`（`375.93 MiB`，自回归） |
+| 测试句 | `KBertViTs v3`（非自回归） | `MOSS-TTS-Nano-INT8`（`375.93 MiB`，自回归） |
 |---|---|---|
 | **Case 1 · 中文助手播报** | CPU 4T **`3.27 s`** / 5080 DML **`204 ms`** · 时长 `5.74s`<br/><audio controls src="samples/ab_01_zh_kbertvits.wav"></audio> | CPU 4T `5.59 s` · 时长 `9.04s`（自回归拖尾）<br/><audio controls src="samples/ab_01_zh_moss_nano.wav"></audio> |
 | **Case 2 · 中英技术混读** | CPU 4T **`4.35 s`** / 5080 DML **`759 ms`**（`512` 帧桶）· 时长 `7.26s`<br/><audio controls src="samples/ab_02_mix_kbertvits.wav"></audio> | CPU 4T `5.82 s` · 时长 `8.96s`<br/><audio controls src="samples/ab_02_mix_moss_nano.wav"></audio> |
@@ -319,16 +335,17 @@ tags:
 | **macOS · Apple M2 Max**（`CPU 6T`） | `662 ms` | `114 ms` | **`636–2,431 ms`** *（1.50–6.14 s 句）* | **`0.386`**（**`2.6×` 实时**） |
 | **Windows · Core Ultra 7 270K**（`CPU 6T`） | `1.38 s` | `109 ms` | **`2,881 ms`** *（6.14 s 句）* | **`0.469`**（**`2.1×` 实时**） |
 
-- **体积极致轻量化**：`133.81 MiB`（`109.9M` 参数），比 `MOSS-TTS-Nano-INT8`（`375.93 MiB`）小 **`2.8×`**、比 `Qwen3-TTS-0.6B Q8 + audio.cpp`（`1.65 GiB`）小 **`12.6×`**、比 `Fun-CosyVoice3-0.5B`（`~3.4+ GB`）小 **`~26×`**，且无需 Python / CUDA / 外部侧车进程。
-- **DirectML 分桶透明口径**：`v0.1.1` 在 DirectML 下将 `≤ 6.40 s` 分句统一补齐至预编译 `320` 帧主桶，RTX 5080 恒定 **`169–176 ms`**（`1.5 s` 句 `~8.9×`，`6.14 s` 句最高 **`35×`**），Intel 核显恒定 **`1.48–1.54 s`**（最高 **`4.0×`**），零换句长重编译抖动。
-- **纯 CPU 全平台流畅**：自适应 6 线程下 Windows `2.1×`、Apple M2 Max `2.6×`、Linux aarch64 `2.8×`；同机 4 线程对比均值比 `MOSS-TTS-Nano` 快 **`1.55×`** 且无自回归拖尾。
+- **体积极致轻量化**：`144.77 MiB`（`110.85M` 参数），比 `MOSS-TTS-Nano-INT8`（`375.93 MiB`）小 **`2.6×`**、比 `Qwen3-TTS-0.6B Q8 + audio.cpp`（`1.65 GiB`）小 **`11.7×`**、比 `Fun-CosyVoice3-0.5B`（`~3.4+ GB`）小 **`~24×`**，且无需 Python / CUDA / 外部侧车进程。
+- **v3.1 原生停顿实测分布（20 句零人工拼接）**：`！` 均 `508.6 ms`、`。` 均 `465.9 ms`、`？` 均 `446.7 ms`、`，` 均 `364.7 ms`、`、`（`SP`）均 `335.0 ms`、`：；`（`;`）均 `220.0 ms`，彻底消除“两句话没停顿”的赶字感；跨行/空行分段额外自动平滑衔接（`340 ms` / `480 ms`）。
+- **DirectML 分桶透明口径**：在 DirectML 下将 `≤ 6.40 s` 分句统一补齐至预编译 `320` 帧主桶，RTX 5080 恒定 **`169–176 ms`**（`6.14 s` 句最高 **`35×`**；`7.0 s` 句 `298 ms` 达 **`23.5×`**），Intel 核显恒定 **`1.48–1.54 s`**（最高 **`4.0×`**），零换句长重编译抖动。
+- **纯 CPU 全平台流畅**：自适应 6 线程下 Windows `2.2×`、Apple M2 Max `2.6×`、Linux aarch64 `2.8×`。
 
 ---
 
 ## 国内极速下载与 60 秒零 Python 上手
 
 ```bash
-# 1. 魔搭国内高速拉取完整 7 文件模型包（133.81 MiB）
+# 1. 魔搭国内高速拉取完整 7 文件模型包（144.77 MiB）
 pip install modelscope
 modelscope download --model {repo_id} --local_dir ./kbertvits-v3-4spk
 
@@ -384,12 +401,12 @@ tags:
   - bilingual
 ---
 
-# KBertViTs v3 Base — 133 MB Bilingual TTS Fine-Tuning Checkpoint
+# KBertViTs v3.1 Base · 135 MB Bilingual TTS Fine-Tuning Checkpoint
 
-Compact **FP16 EMA** PyTorch base checkpoint (`{base_mib:.2f} MiB`, `mel_mean`/`mel_std` kept in FP32, SHA-256 `{sha16}...`) stripped from KBertViTs v3 OT-CFM (`step 8000`, 8 bilingual ZH/EN speakers) for single-GPU custom voice fine-tuning.
+Compact **FP16 EMA** PyTorch base checkpoint (`{base_mib:.2f} MiB`, `mel_mean`/`mel_std` kept in FP32, SHA-256 `{sha16}...`) stripped from **KBertViTs v3.1 Natural Prosody OT-CFM** (`step 60000`, 192 bilingual ZH/EN speakers, 2L RoPE Transformer Prosody DP + contextual punctuation ModernBERT) for single-GPU custom voice fine-tuning and 15-second voice cloning.
 
-- **Inference ONNX Bundle (`133.81 MiB`, `2.1×–2.8×` CPU / `4.0×` Intel iGPU / up to `35×` RTX 5080 DirectML)**: [HuggingFace: icetomoyo/kbertvits-v3-4spk](https://huggingface.co/icetomoyo/kbertvits-v3-4spk) · [ModelScope 国内镜像](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk)
-- **Source Code, AI-Native CLI &amp; Skill**: [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)
+- **Inference ONNX Bundle (`144.77 MiB`, `2.2×–2.8×` CPU / `4.0×` Intel iGPU / up to `35×` RTX 5080 DirectML)**: [HuggingFace: icetomoyo/kbertvits-v3-4spk](https://huggingface.co/icetomoyo/kbertvits-v3-4spk) · [ModelScope 国内镜像](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk)
+- **Source Code, 15s Clone CLI &amp; Skill**: [GitHub: icetomoyo/KBertViTs](https://github.com/icetomoyo/KBertViTs)
 
 ## 4-Step Single-GPU Voice Fine-Tuning
 
@@ -398,13 +415,13 @@ Compact **FP16 EMA** PyTorch base checkpoint (`{base_mib:.2f} MiB`, `mel_mean`/`
 python -m kbertvits.train prepare-voice --audio-dir ./my_voice --out ./work/manifest.jsonl \\
   --speaker my_voice --source-id studio_v1 --license Commercial-Licensed --provenance licensed_actor --json
 
-# 2. Preprocess 50 Hz 80-Mel + single-source JS G2P + ModernBERT cache
+# 2. Preprocess 50 Hz 80-Mel + single-source JS G2P + contextual punctuation ModernBERT cache
 python -m kbertvits.train preprocess-cfm --manifest ./work/manifest.jsonl \\
   --cache-dir ./work/cfm_cache --bert KdaiP/ModernBERT-CJE-tiny --json
 
-# 3. Single-GPU AMP fine-tune from kbertvits-v3-base.pt
+# 3. Single-GPU AMP fine-tune from kbertvits-v3.1-base.pt
 python -m kbertvits.train train-cfm --cache-dir ./work/cfm_cache --output-dir ./work/cfm_ckpt \\
-  --finetune-from ./kbertvits-v3-base.pt --max-steps 2000 --batch-size 16 --learning-rate 1e-4 --cache-in-memory --json
+  --finetune-from ./kbertvits-v3.1-base.pt --max-steps 2000 --batch-size 16 --learning-rate 1e-4 --cache-in-memory --json
 
 # 4. Export int8-hybrid ONNX bundle (requires Apache-2.0 Fun-CosyVoice3 hift.pt)
 python -m kbertvits.export --checkpoint ./work/cfm_ckpt/checkpoint_latest.pt \\
@@ -517,13 +534,16 @@ def main() -> None:
     )
 
     base_summary: dict[str, Any] | None = None
-    base_dir = out_root / "kbertvits-v3-base"
-    base_pt = base_dir / "kbertvits-v3-base.pt"
+    base_dir = out_root / "kbertvits-v3.1-base"
+    base_pt = base_dir / "kbertvits-v3.1-base.pt"
     if not args.skip_base:
-        if not base_pt.is_file() and Path(args.base_ckpt).is_file():
-            from kbertvits.train.voice_prep import strip_cfm_base_checkpoint
-
-            strip_cfm_base_checkpoint(args.base_ckpt, base_pt, dtype="fp16")
+        if (
+            not base_pt.is_file()
+            and Path(args.base_ckpt).is_file()
+            and Path(args.base_ckpt).resolve() != base_pt.resolve()
+        ):
+            base_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(args.base_ckpt, base_pt)
         if base_pt.is_file():
             for doc_name in ("LICENSE", "NOTICE", "DATA_POLICY.md"):
                 shutil.copy2(ROOT / doc_name, base_dir / doc_name)
@@ -531,6 +551,11 @@ def main() -> None:
             base_sha = sha256_file(base_pt)
             (base_dir / "README.md").write_text(
                 render_base_readme(base_mib, base_sha[:16]),
+                encoding="utf-8",
+                newline="\n",
+            )
+            (base_dir / "SHA256SUMS.txt").write_text(
+                f"{base_sha}  {base_pt.name}\n",
                 encoding="utf-8",
                 newline="\n",
             )

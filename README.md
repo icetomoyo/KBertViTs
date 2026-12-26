@@ -9,7 +9,7 @@
 <br />
 
 <p>
-  <a href="https://huggingface.co/icetomoyo/kbertvits-v3-4spk"><img alt="HuggingFace Weights" src="https://img.shields.io/badge/HuggingFace-Weights%20(133.81%20MiB)-FFD21E?style=flat-square&logo=huggingface&logoColor=14161A" /></a>
+  <a href="https://huggingface.co/icetomoyo/kbertvits-v3-4spk"><img alt="HuggingFace Weights" src="https://img.shields.io/badge/HuggingFace-Weights%20(144.77%20MiB)-FFD21E?style=flat-square&logo=huggingface&logoColor=14161A" /></a>
   <a href="https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk"><img alt="ModelScope Mirror" src="https://img.shields.io/badge/ModelScope-China%20Mirror-624AFF?style=flat-square" /></a>
   <a href="LICENSE"><img alt="License MPL-2.0" src="https://img.shields.io/badge/License-MPL--2.0-166534?style=flat-square" /></a>
   <img alt="Runtime Zero Python" src="https://img.shields.io/badge/Runtime-Zero%20Python%20(Node%20ESM)-171717?style=flat-square" />
@@ -32,12 +32,12 @@
 
 ---
 
-**KBertViTs** (`v3 / cfm_hift_v3`) is a clean-room, commercial-safe, desktop-embeddable **Mandarin / English / Code-Switching (`zh-en`)** non-autoregressive TTS engine built by **KodaX-AI** (first shipped inside **KBot**). Powered by **ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**, the complete 4-voice 24 kHz offline bundle fits in **`133.81 MiB`** (`int8-hybrid`) and runs directly inside Electron / Node apps via `@kbertvits/runtime` — **zero Python, zero PyTorch, zero FFmpeg, zero WebUI bloat, zero external sidecar processes**.
+**KBertViTs** (`v3.1 / cfm_hift_v3`) is a clean-room, commercial-safe, desktop-embeddable **Mandarin / English / Code-Switching (`zh-en`)** non-autoregressive TTS engine built by **KodaX-AI** (first shipped inside **KBot**). Powered by **ModernBERT-CJE-tiny (w/ contextual punctuation) + 2L RoPE Transformer Prosody DP + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet**, the complete 4-voice 24 kHz offline bundle fits in **`144.77 MiB`** (`110.85M` params, `int8-hybrid` with FP16 `cfm_encoder` for `0.0`-frame duration drift and natural multi-sentence pauses) and runs directly inside Electron / Node apps via `@kbertvits/runtime` — **zero Python, zero PyTorch, zero FFmpeg, zero WebUI bloat, zero external sidecar processes**.
 
-| DirectML GPU Speed (`v0.1.1`) | Pure CPU Speed (Adaptive 6T) | Offline Bundle Size | Commercial Compliance |
+| DirectML GPU Speed | Pure CPU Speed (Adaptive 6T) | Offline Bundle Size | Natural Cadence (`v3.1`) |
 |:---:|:---:|:---:|:---:|
-| **`4.0× – 35×` RT** | **`2.1× – 2.8×` RT** | **`133.81 MiB`** | **`MPL-2.0` · 100% Clean** |
-| RTX 5080 `~170 ms` (up to `35×`) · Intel iGPU `~1.5 s` (`4.0×`) | Win `2.1×` · M2 Max `2.6×` · Linux `2.8×` (zero GPU) | **`2.8×` smaller** than `MOSS-TTS-Nano-INT8` | Zero GPL/AGPL · Zero NC/SA · Zero FFmpeg |
+| **`4.0× – 35×` RT** | **`2.2× – 2.8×` RT** | **`144.77 MiB`** | **Native Pauses + Breaks** |
+| RTX 5080 `~170–298 ms` · Intel iGPU `~1.5 s` (`4.0×`) | Win `2.2×` · M2 Max `2.6×` · Linux `2.8×` (zero GPU) | **`2.6×` smaller** than `MOSS-TTS-Nano-INT8` | `.?!` `447–509 ms` · `\n` `340 ms` · `\n\n` `480 ms` |
 
 ---
 
@@ -57,12 +57,12 @@ Compared across open-source commercial-safe TTS engines — combining **same-mac
 
 | Engine | Architecture | Total Params | Offline Footprint | Runtime &amp; Dependencies | Desktop Speed / Target Hardware | License |
 |---|---|---:|---:|---|---|---|
-| **`KBertViTs v3`** *(Ours)* | **Non-AR** (ModernBERT + 10-Step OT-CFM + HiFTNet) | **`109.9M`** | **`133.81 MiB`** (`1×`) | **In-process Node ESM** (`onnxruntime-node`, **0 Python / 0 Sidecar / 0 FFmpeg**) | **CPU 6T `2.1×–2.8×`** (Win / M2 Max / Linux) · **Intel iGPU `4.0×`** · **RTX 5080 DML up to `35×` (`~170 ms`)** | **`MPL-2.0`** *(+ MIT/Apache)* |
-| **`MOSS-TTS-Nano-INT8`** | **Autoregressive** (12L Global + Local VQ) | `~100M` *(+ codec)* | `375.93 MiB` (**`2.8×`**) | Node ONNX (`onnxruntime-node`, CPU-only AR KV-cache) | Same-machine CPU 4T **`5.42 s` avg** (`1.55×` slower vs ours) · `+45%` AR duration drag | `Apache-2.0` |
-| **`Qwen3-TTS-0.6B-CustomVoice` (`Q8_0`)** | **Autoregressive** (0.6B LM + 12 Hz Speech Codec) | `~0.9B` *(0.6B LM + codec)* | `1.59 GiB` GGUF + `~56 MiB` `audio.cpp` (**`12.6×`**) | External C++ sidecar (`audio.cpp` HTTP server, Vulkan / CPU) | Requires Vulkan GPU or heavy multi-core CPU + external daemon | `Apache-2.0` |
-| **`Fun-CosyVoice3-0.5B-2512`** | **Autoregressive** LLM + 22L DiT Flow + HiFTNet | `~1.0B+` *(0.5B LLM + DiT + S3Tok + HiFT)* | `~3.4+ GB` (`llm 2.02G + flow 1.33G + hift 83M`) (**`~26×`**) | Python + PyTorch + CUDA (+ `torchaudio` / FFmpeg) | Server / discrete CUDA GPU oriented (not zero-Python desktop) | `Apache-2.0` |
+| **`KBertViTs v3.1`** *(Ours)* | **Non-AR** (ModernBERT + 2L Trans-DP + 10-Step OT-CFM + HiFTNet) | **`110.9M`** | **`144.77 MiB`** (`1×`) | **In-process Node ESM** (`onnxruntime-node`, **0 Python / 0 Sidecar / 0 FFmpeg**) | **CPU 6T `2.2×–2.8×`** (Win / M2 Max / Linux) · **Intel iGPU `4.0×`** · **RTX 5080 DML up to `35×`** | **`MPL-2.0`** *(+ MIT/Apache)* |
+| **`MOSS-TTS-Nano-INT8`** | **Autoregressive** (12L Global + Local VQ) | `~100M` *(+ codec)* | `375.93 MiB` (**`2.6×`**) | Node ONNX (`onnxruntime-node`, CPU-only AR KV-cache) | Same-machine CPU 4T **`5.42 s` avg** (`1.55×` slower vs ours) · `+45%` AR duration drag | `Apache-2.0` |
+| **`Qwen3-TTS-0.6B-CustomVoice` (`Q8_0`)** | **Autoregressive** (0.6B LM + 12 Hz Speech Codec) | `~0.9B` *(0.6B LM + codec)* | `1.59 GiB` GGUF + `~56 MiB` `audio.cpp` (**`11.7×`**) | External C++ sidecar (`audio.cpp` HTTP server, Vulkan / CPU) | Requires Vulkan GPU or heavy multi-core CPU + external daemon | `Apache-2.0` |
+| **`Fun-CosyVoice3-0.5B-2512`** | **Autoregressive** LLM + 22L DiT Flow + HiFTNet | `~1.0B+` *(0.5B LLM + DiT + S3Tok + HiFT)* | `~3.4+ GB` (`llm 2.02G + flow 1.33G + hift 83M`) (**`~24×`**) | Python + PyTorch + CUDA (+ `torchaudio` / FFmpeg) | Server / discrete CUDA GPU oriented (not zero-Python desktop) | `Apache-2.0` |
 
-> **Architectural Synergy**: `KBertViTs v3` keeps `Fun-CosyVoice3`'s Apache-2.0 **Causal HiFTNet** vocoder (`46.34 MiB` FP16 + FP32 F0) for studio 24 kHz audio fidelity, while replacing the `~3.3 GB` PyTorch/CUDA LLM+DiT stack with an **`87 MiB` Per-Channel INT8 non-autoregressive ModernBERT + 10-Step OT-CFM** backbone (`Mel-L1 Δ = 0.0235`, duration diff `0.0` frames).
+> **Architectural Synergy**: `KBertViTs v3.1` keeps `Fun-CosyVoice3`'s Apache-2.0 **Causal HiFTNet** vocoder (`46.34 MiB` FP16 + FP32 F0) for studio 24 kHz audio fidelity, while replacing the `~3.3 GB` PyTorch/CUDA LLM+DiT stack with a **`98 MiB` `int8-hybrid` non-autoregressive ModernBERT + 2L Transformer Prosody DP (`FP16`) + 10-Step OT-CFM** backbone (`Mel-L1 Δ = 0.0155`, duration diff `0.0` frames).
 
 ### Cross-Platform Real-Hardware Benchmarks (`v0.1.1`, 5 Continuous Sentences `1.50 s – 6.14 s`)
 
@@ -112,6 +112,8 @@ Measured end-to-end in `@kbertvits/runtime@0.1.1` across 5 different-length ZH/E
 | **`kbot_mio`** | Warm conversational female · ZH / ZH-EN | [kbot_mio_warm.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_mio_warm.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **`kbot_chen`** | Steady broadcast male · ZH / EN | [kbot_chen_en.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_chen_en.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **`kbot_su`** | Lively expressive female · ZH / ZH-EN | [kbot_su_lively.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_su_lively.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
+| **`v3.1` Multi-line &amp; Paragraphs** | Heading + `\n` list + `\n\n` paragraph + 2 sentences | [kbot_lin_multiline.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_lin_multiline.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
+| **`v3.1` vs `v3.0` Cadence** | Same 3-sentence prompt (`6.04s` native pauses vs `5.36s`) | [v3.1](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/prosody_v3_1_lin.wav) · [v3.0](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/prosody_v3_0_lin.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **A/B · Case 1 (ZH)** | `KBertViTs v3` (`3.27s` CPU 4T / `204ms` RTX 5080 DML) vs `MOSS-Nano` (`5.59s`) | [Ours](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_moss_nano.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **A/B · Case 2 (ZH-EN)** | `KBertViTs v3` (`4.35s` CPU 4T / `759ms` RTX 5080 DML) vs `MOSS-Nano` (`5.82s`) | [Ours](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_moss_nano.wav) | [ModelScope Mirror](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 
@@ -135,7 +137,7 @@ Most open-source TTS engines require gigabytes of Python/PyTorch/FFmpeg dependen
 
 <h2 id="quick-start">60-Second Quick Start (Zero Python)</h2>
 
-### 1. Download the Pretrained 4-Voice Bundle (`133.81 MiB`)
+### 1. Download the Pretrained 4-Voice Bundle (`144.77 MiB`)
 
 ```bash
 # Option A: HuggingFace (Global)
@@ -205,7 +207,7 @@ try {
 
 ### Option A: 15-Second Voice Cloning (Recommended — No 15-Minute Silent Studio Needed)
 
-Record 1–3 clean clips (~15 seconds total, or drag-and-drop an existing WAV) in the popup window, expand them into 120–150 bilingual utterances via an **isolated `.venv-teacher`** Apache-2.0 open teacher (`Qwen/Qwen3-TTS-12Hz-1.7B-Base`), filter with zero-FFmpeg MIT `openai/whisper-small` CER gating, fine-tune `kbertvits-v3-base.pt`, and export a **`133 MiB`** zero-Python ONNX bundle:
+Record 1–3 clean clips (~15 seconds total, or drag-and-drop an existing WAV) in the popup window, expand them into 120–150 bilingual utterances via an **isolated `.venv-teacher`** Apache-2.0 open teacher (`Qwen/Qwen3-TTS-12Hz-1.7B-Base`), filter with zero-FFmpeg MIT `openai/whisper-small` CER gating, fine-tune `kbertvits-v3.1-base.pt`, and export a **`145 MiB`** zero-Python ONNX bundle:
 
 ```bash
 # One-time setup: isolate heavy teacher dependencies in .venv-teacher (keeps main .venv clean)
@@ -221,14 +223,14 @@ python -m kbertvits.distill clone \
   --record-dir ./work/my_voice_rec \
   --work-dir ./work/my_voice_clone \
   --out-onnx ./exports/my_voice_onnx \
-  --base-ckpt ./kbertvits-v3-base.pt \
+  --base-ckpt ./kbertvits-v3.1-base.pt \
   --hift ./pretrained/cosyvoice3-hift/hift.pt \
   --count 120 --max-steps 1500 --quant int8-hybrid --json
 ```
 
 ### Option B: Direct Studio Voice Fine-Tuning (No Teacher Model)
 
-Drop authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` transcripts (or record multiple prompts via `node runtime/cli.mjs record --mode studio --preset quick`) into a folder, pull the compact **`132.58 MiB`** fine-tuning base checkpoint (`kbertvits-v3-base.pt`), and run 4 structured commands on a single GPU:
+Drop authorized `.wav`/`.flac`/`.ogg` clips paired with `<stem>.txt` transcripts (or record multiple prompts via `node runtime/cli.mjs record --mode studio --preset quick`) into a folder, pull the compact **`134.91 MiB`** fine-tuning base checkpoint (`kbertvits-v3.1-base.pt`), and run 4 structured commands on a single GPU:
 
 ```bash
 # 1. Folder -> DATA_POLICY.md-validated manifest.jsonl (auto-detects zh/en/mix)
@@ -242,10 +244,10 @@ python -m kbertvits.train preprocess-cfm \
   --manifest ./work/manifest.jsonl --cache-dir ./work/cfm_cache \
   --bert KdaiP/ModernBERT-CJE-tiny --json
 
-# 3. Single-GPU AMP fine-tuning from kbertvits-v3-base.pt (zero GAN instability)
+# 3. Single-GPU AMP fine-tuning from kbertvits-v3.1-base.pt (zero GAN instability)
 python -m kbertvits.train train-cfm \
   --cache-dir ./work/cfm_cache --output-dir ./work/cfm_ckpt \
-  --finetune-from ./kbertvits-v3-base.pt \
+  --finetune-from ./kbertvits-v3.1-base.pt \
   --max-steps 2000 --batch-size 16 --learning-rate 1e-4 --cache-in-memory --json
 
 # 4. Export compact int8-hybrid ONNX bundle + PyTorch vs ORT Mel-L1 parity gate
@@ -275,7 +277,7 @@ python -m kbertvits.export \
 
 ### Honest Limitations
 
-- **Voice customization is single-GPU fine-tuning, not inference-time zero-shot cloning**: `v3` intentionally uses a static 512-d speaker embedding table (`speakers.json`) to stay `133.81 MiB`, fast on CPU/DirectML, and resilient against unauthorized voice-cloning misuse. To add a new voice, run the 4-step `prepare-voice` → `train-cfm` workflow above.
+- **Voice customization is single-GPU fine-tuning, not inference-time zero-shot cloning**: `v3.1` intentionally uses a static 512-d speaker embedding table (`speakers.json`) to stay `144.77 MiB`, fast on CPU/DirectML, and resilient against unauthorized voice-cloning misuse. To add a new voice, run the 4-step `prepare-voice` → `train-cfm` workflow above.
 - **Languages**: Currently focused on **Mandarin (`zh`), English (`en`), and ZH-EN code-switching**. Japanese/Korean G2P dependencies are deliberately excluded from the lightweight desktop runtime.
 - **Windows DirectML cold start &amp; GPU tier variance**: Since `v0.1.1`, `@kbertvits/runtime` runs the lightweight frontend on CPU and buckets DirectML acoustic/vocoder shapes to `320` frames (`6.40s`, covering ~99% of clauses). Calling `await synth.warmup()` once in the background at app startup (`~1.4 s` on RTX 5080, `~7.6 s` on Intel iGPU) eliminates per-length shader recompilation so every `≤6.4s` clause runs at flat steady-state latency — **`169–176 ms`** on RTX 5080 (up to `35×` RT on a `6.14s` clause) and **`1,477–1,535 ms`** on Intel iGPU (up to `4.0×` RT). Note that shorter clauses under `6.4s` also execute at the fixed `320`-frame bucket latency rather than scaling linearly down.
 

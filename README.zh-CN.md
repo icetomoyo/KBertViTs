@@ -9,7 +9,7 @@
 <br />
 
 <p>
-  <a href="https://huggingface.co/icetomoyo/kbertvits-v3-4spk"><img alt="HuggingFace 权重" src="https://img.shields.io/badge/HuggingFace-%E6%A8%A1%E5%9E%8B%E6%9D%83%E9%87%8D%20(133.81%20MiB)-FFD21E?style=flat-square&logo=huggingface&logoColor=14161A" /></a>
+  <a href="https://huggingface.co/icetomoyo/kbertvits-v3-4spk"><img alt="HuggingFace 权重" src="https://img.shields.io/badge/HuggingFace-%E6%A8%A1%E5%9E%8B%E6%9D%83%E9%87%8D%20(144.77%20MiB)-FFD21E?style=flat-square&logo=huggingface&logoColor=14161A" /></a>
   <a href="https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk"><img alt="ModelScope 国内高速镜像" src="https://img.shields.io/badge/ModelScope-%E5%9B%BD%E5%86%85%E9%AB%98%E9%80%9F%E9%95%9C%E5%83%8F-624AFF?style=flat-square" /></a>
   <a href="LICENSE"><img alt="协议 MPL-2.0" src="https://img.shields.io/badge/%E5%8D%8F%E8%AE%AE-MPL--2.0-166534?style=flat-square" /></a>
   <img alt="运行时 零 Python" src="https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-%E9%9B%B6%20Python%20(Node%20ESM)-171717?style=flat-square" />
@@ -32,12 +32,12 @@
 
 ---
 
-**KBertViTs**（`v3 / cfm_hift_v3`）是 **KodaX-AI** 推出的洁净室、可商用、桌面嵌入式**普通话 / 英语 / 中英混读（`zh-en`）**非自回归语音合成引擎（首发落地于 **KBot** 桌面助手）。引擎采用解耦的 **ModernBERT-CJE-tiny + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet** 架构，完整四音色 24 kHz 离线包仅 **`133.81 MiB`**（`int8-hybrid` 混合精度），通过纯 Node ESM 运行时 `@kbertvits/runtime` 直接嵌入 Electron / Node 应用——**零 Python、零 PyTorch、零 FFmpeg、零冗余 WebUI、零外部侧车进程**。
+**KBertViTs**（`v3.1 / cfm_hift_v3`）是 **KodaX-AI** 推出的洁净室、可商用、桌面嵌入式**普通话 / 英语 / 中英混读（`zh-en`）**非自回归语音合成引擎（首发落地于 **KBot** 桌面助手）。引擎采用解耦的 **ModernBERT-CJE-tiny（含标点上下文）+ 2 层 RoPE Transformer 韵律时长预测器 + 10-Step OT-CFM + Apache-2.0 Fun-CosyVoice3 HiFTNet** 架构，完整四音色 24 kHz 离线包仅 **`144.77 MiB`**（`110.85M` 参数，`int8-hybrid` 混合精度，`cfm_encoder` 保留 FP16 实现 `0.0` 帧时长漂移与原生多句自然停顿），通过纯 Node ESM 运行时 `@kbertvits/runtime` 直接嵌入 Electron / Node 应用——**零 Python、零 PyTorch、零 FFmpeg、零冗余 WebUI、零外部侧车进程**。
 
-| Windows DirectML 实测（`v0.1.1`） | 纯 CPU 实测（自适应 6 线程） | 离线包总大小 | 开源与商用合规 |
+| Windows DirectML 实测 | 纯 CPU 实测（自适应 6 线程） | 离线包总大小 | `v3.1` 自然停顿与节奏 |
 |:---:|:---:|:---:|:---:|
-| **`4.0× – 35×` 实时** | **`2.1× – 2.8×` 实时** | **`133.81 MiB`** | **`MPL-2.0` · 100% 洁净** |
-| RTX 5080 `~170 ms`（最高 `35×`）· Intel 核显 `~1.5 s`（`4.0×`） | Win `2.1×` · M2 Max `2.6×` · Linux `2.8×`（无独显） | 比 `MOSS-TTS-Nano-INT8` **小 `2.8×`** | 零 GPL/AGPL · 零 NC/SA · 零 FFmpeg |
+| **`4.0× – 35×` 实时** | **`2.2× – 2.8×` 实时** | **`144.77 MiB`** | **原生停顿 + 换行分段** |
+| RTX 5080 `~170–298 ms` · Intel 核显 `~1.5 s`（`4.0×`） | Win `2.2×` · M2 Max `2.6×` · Linux `2.8×`（无独显） | 比 `MOSS-TTS-Nano-INT8` **小 `2.6×`** | `。！？` `447–509 ms` · `\n` `340 ms` · `\n\n` `480 ms` |
 
 ---
 
@@ -57,12 +57,12 @@
 
 | 引擎 / 模型 | 架构范式 | 参数规模 | 离线权重体积 | 运行时与依赖 | 桌面端速度 / 硬件门槛 | 开源协议 |
 |---|---|---:|---:|---|---|---|
-| **`KBertViTs v3`** *（本方案）* | **非自回归**（ModernBERT + 10-Step OT-CFM + HiFTNet） | **`109.9M`** | **`133.81 MiB`**（`1×`） | **进程内纯 Node ESM**（`onnxruntime-node`，**零 Python / 零侧车 / 零 FFmpeg**） | **纯 CPU 6T `2.1×–2.8×`**（Win / M2 Max / Linux）· **Intel 核显 `4.0×`** · **RTX 5080 DML 最高 `35×`（`~170 ms`）** | **`MPL-2.0`** *（+ MIT/Apache）* |
-| **`MOSS-TTS-Nano-INT8`** | **自回归**（12L Global + Local VQ） | `~100M` *（不含 Codec）* | `375.93 MiB`（**`2.8×`**） | Node ONNX（`onnxruntime-node`，自回归 KV-Cache 仅 CPU） | 同机 CPU 4T **`5.42 s` 均值**（慢 `1.55×`）· 自回归拖尾时长 `+45%` | `Apache-2.0` |
-| **`Qwen3-TTS-0.6B-CustomVoice`（`Q8_0`）** | **自回归**（0.6B LM + 12 Hz 语音编解码） | `~0.9B` *（0.6B LM + Codec）* | `1.59 GiB` GGUF + `~56 MiB` `audio.cpp`（**`12.6×`**） | 外部 C++ 侧车进程（`audio.cpp` HTTP 服务，Vulkan / CPU） | 需 Vulkan 独显或高核 CPU + 独立进程托管 | `Apache-2.0` |
-| **`Fun-CosyVoice3-0.5B-2512`** | **自回归** LLM + 22L DiT Flow + HiFTNet | `~1.0B+` *（0.5B LLM + DiT + S3Tok + HiFT）* | `~3.4+ GB`（`llm 2.02G + flow 1.33G + hift 83M`）（**`~26×`**） | Python + PyTorch + CUDA（+ `torchaudio` / FFmpeg） | 面向服务端 / 独立 CUDA 显卡，不适合轻量化桌面内嵌 | `Apache-2.0` |
+| **`KBertViTs v3.1`** *（本方案）* | **非自回归**（ModernBERT + 2L Trans-DP + 10-Step OT-CFM + HiFTNet） | **`110.9M`** | **`144.77 MiB`**（`1×`） | **进程内纯 Node ESM**（`onnxruntime-node`，**零 Python / 零侧车 / 零 FFmpeg**） | **纯 CPU 6T `2.2×–2.8×`**（Win / M2 Max / Linux）· **Intel 核显 `4.0×`** · **RTX 5080 DML 最高 `35×`** | **`MPL-2.0`** *（+ MIT/Apache）* |
+| **`MOSS-TTS-Nano-INT8`** | **自回归**（12L Global + Local VQ） | `~100M` *（不含 Codec）* | `375.93 MiB`（**`2.6×`**） | Node ONNX（`onnxruntime-node`，自回归 KV-Cache 仅 CPU） | 同机 CPU 4T **`5.42 s` 均值**（慢 `1.55×`）· 自回归拖尾时长 `+45%` | `Apache-2.0` |
+| **`Qwen3-TTS-0.6B-CustomVoice`（`Q8_0`）** | **自回归**（0.6B LM + 12 Hz 语音编解码） | `~0.9B` *（0.6B LM + Codec）* | `1.59 GiB` GGUF + `~56 MiB` `audio.cpp`（**`11.7×`**） | 外部 C++ 侧车进程（`audio.cpp` HTTP 服务，Vulkan / CPU） | 需 Vulkan 独显或高核 CPU + 独立进程托管 | `Apache-2.0` |
+| **`Fun-CosyVoice3-0.5B-2512`** | **自回归** LLM + 22L DiT Flow + HiFTNet | `~1.0B+` *（0.5B LLM + DiT + S3Tok + HiFT）* | `~3.4+ GB`（`llm 2.02G + flow 1.33G + hift 83M`）（**`~24×`**） | Python + PyTorch + CUDA（+ `torchaudio` / FFmpeg） | 面向服务端 / 独立 CUDA 显卡，不适合轻量化桌面内嵌 | `Apache-2.0` |
 
-> **为什么体积小 `26×` 还能保持 24 kHz 无颤音音质？** `KBertViTs v3` 直接复用 `Fun-CosyVoice3` 开源 Apache-2.0 的 **Causal HiFTNet** 声码器（`46.34 MiB` FP16 + F0 FP32），但把前方 `~3.3 GB` 的 PyTorch/CUDA LLM+DiT 替换成了仅 **`87 MiB`** 的 Per-Channel INT8 非自回归 `ModernBERT + 10-Step OT-CFM` 主干（PyTorch vs ORT Mel-L1 误差仅 `0.0235`，时长误差 `0.0` 帧）。
+> **为什么体积小 `24×` 还能保持 24 kHz 无颤音音质与自然停顿？** `KBertViTs v3.1` 直接复用 `Fun-CosyVoice3` 开源 Apache-2.0 的 **Causal HiFTNet** 声码器（`46.34 MiB` FP16 + F0 FP32），前方替换为仅 **`98 MiB`** 的 `int8-hybrid` 非自回归 `ModernBERT + 2L Transformer 韵律时长预测器 (FP16) + 10-Step OT-CFM` 主干（PyTorch vs ORT Mel-L1 误差仅 `0.0155`，时长误差 `0.0` 帧）。
 
 ### 跨平台真机实测对比（`v0.1.1`，5 句不同长度 `1.50 s – 6.14 s` 连续合成）
 
@@ -112,6 +112,8 @@
 | **`kbot_mio`** | 暖暖 · 温暖亲和女声 · 中 / 中英口语 | [kbot_mio_warm.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_mio_warm.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **`kbot_chen`** | 陈默 · 沉稳清晰男声 · 中 / 英播报 | [kbot_chen_en.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_chen_en.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **`kbot_su`** | 苏悦 · 活泼轻快女声 · 中 / 中英交互 | [kbot_su_lively.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_su_lively.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
+| **`v3.1` 换行与分段** | 无标点标题 + 列表单换行 `\n` + 空行分段 `\n\n` + 双句连读 | [kbot_lin_multiline.wav](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/kbot_lin_multiline.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
+| **`v3.1` vs `v3.0` 节奏对比** | 同句三连句对比（`6.04s` 原生停顿 vs `5.36s` 旧版） | [v3.1](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/prosody_v3_1_lin.wav) · [v3.0](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/prosody_v3_0_lin.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **A/B · 中文助手播报** | `KBertViTs v3`（CPU 4T `3.27s` / 5080 DML `204ms`）vs `MOSS-Nano`（`5.59s`） | [我方](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_01_zh_moss_nano.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 | **A/B · 中英技术混读** | `KBertViTs v3`（CPU 4T `4.35s` / 5080 DML `759ms`）vs `MOSS-Nano`（`5.82s`） | [我方](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_kbertvits.wav) · [MOSS](https://huggingface.co/icetomoyo/kbertvits-v3-4spk/resolve/main/samples/ab_02_mix_moss_nano.wav) | [前往魔搭试听](https://modelscope.cn/models/icetomoyo/kbertvits-v3-4spk) |
 
@@ -135,7 +137,7 @@
 
 <h2 id="quick-start">60 秒零 Python 快速上手</h2>
 
-### 1. 拉取四音色离线权重包（`133.81 MiB`）
+### 1. 拉取四音色离线权重包（`144.77 MiB`）
 
 ```bash
 # 方式 A：ModelScope（国内高速镜像推荐）
@@ -204,7 +206,7 @@ try {
 
 ### 方式 A：15 秒快速克隆（推荐，无需 15 分钟安静录音棚）
 
-你只需要找一个安静的 **15 秒** 在弹出小窗里念 1～3 句（或直接拖入已有干声 WAV），剩下的中英双语语料由**隔离环境 `.venv-teacher`** 中的 Apache-2.0 开源教师（`Qwen/Qwen3-TTS-12Hz-1.7B-Base`）自动代录扩增，经零 FFmpeg `openai/whisper-small`（MIT）CER 质检过滤后微调并导出 **`133 MiB`** 零 Python 离线 ONNX 包：
+你只需要找一个安静的 **15 秒** 在弹出小窗里念 1～3 句（或直接拖入已有干声 WAV），剩下的中英双语语料由**隔离环境 `.venv-teacher`** 中的 Apache-2.0 开源教师（`Qwen/Qwen3-TTS-12Hz-1.7B-Base`）自动代录扩增，经零 FFmpeg `openai/whisper-small`（MIT）CER 质检过滤后微调并导出 **`145 MiB`** 零 Python 离线 ONNX 包：
 
 ```bash
 # 一次性准备隔离教师环境（不污染主 .venv 与桌面运行时）
@@ -220,14 +222,14 @@ python -m kbertvits.distill clone \
   --record-dir ./work/my_voice_rec \
   --work-dir ./work/my_voice_clone \
   --out-onnx ./exports/my_voice_onnx \
-  --base-ckpt ./kbertvits-v3-base.pt \
+  --base-ckpt ./kbertvits-v3.1-base.pt \
   --hift ./pretrained/cosyvoice3-hift/hift.pt \
   --count 120 --max-steps 1500 --quant int8-hybrid --json
 ```
 
 ### 方式 B：多句真人直录 / 已有音频目录微调（零教师模型依赖）
 
-若已有合法授权的 `.wav`/`.flac`/`.ogg` 干声及同名 `.txt` 字幕（或通过 `node runtime/cli.mjs record --mode studio --preset quick` 录制多句），拉取 **`132.58 MiB`** 精简微调底模（`kbertvits-v3-base.pt`），单张消费级 GPU 4 条命令跑通专属音色：
+若已有合法授权的 `.wav`/`.flac`/`.ogg` 干声及同名 `.txt` 字幕（或通过 `node runtime/cli.mjs record --mode studio --preset quick` 录制多句），拉取 **`134.91 MiB`** 精简微调底模（`kbertvits-v3.1-base.pt`），单张消费级 GPU 4 条命令跑通专属音色：
 
 ```bash
 # 1. 音频目录一键生成 DATA_POLICY.md 合规 manifest.jsonl（自动识别中/英/混读）
@@ -241,10 +243,10 @@ python -m kbertvits.train preprocess-cfm \
   --manifest ./work/manifest.jsonl --cache-dir ./work/cfm_cache \
   --bert KdaiP/ModernBERT-CJE-tiny --json
 
-# 3. 基于 kbertvits-v3-base.pt 单卡 AMP 微调（零 GAN 崩溃）
+# 3. 基于 kbertvits-v3.1-base.pt 单卡 AMP 微调（零 GAN 崩溃）
 python -m kbertvits.train train-cfm \
   --cache-dir ./work/cfm_cache --output-dir ./work/cfm_ckpt \
-  --finetune-from ./kbertvits-v3-base.pt \
+  --finetune-from ./kbertvits-v3.1-base.pt \
   --max-steps 2000 --batch-size 16 --learning-rate 1e-4 --cache-in-memory --json
 
 # 4. 导出 int8-hybrid 离线 ONNX 包 + PyTorch vs ORT Mel-L1 数值门禁校验
@@ -274,7 +276,7 @@ python -m kbertvits.export \
 
 ### 诚实的能力边界
 
-- **音色定制采用「单卡微调」，而非推理期 Zero-Shot 克隆**：`v3` 刻意使用静态 512 维音色向量表（`speakers.json`），以换取 `133.81 MiB` 极小体积、CPU/DirectML 高速推理，并天然规避端侧未授权声音克隆滥用风险。需要定制新音色时，直接走上方 4 步微调管线即可。
+- **音色定制采用「单卡微调」，而非推理期 Zero-Shot 克隆**：`v3.1` 刻意使用静态 512 维音色向量表（`speakers.json`），以换取 `144.77 MiB` 极小体积、CPU/DirectML 高速推理，并天然规避端侧未授权声音克隆滥用风险。需要定制新音色时，直接走上方 4 步微调管线即可。
 - **语种范围**：当前聚焦**中文普通话（`zh`）、英语（`en`）与中英混读（`zh-en`）**，刻意未在桌面运行时引入重型日韩 G2P 外部依赖。
 - **Windows DirectML 首次编译预热与显卡分层**：自 `v0.1.1` 起，`@kbertvits/runtime` 已采用 DirectML 混合 CPU 前端 + `320` 帧（`6.40s`）主桶 Mel Bucketing，启动时后台调用一次 `synth.warmup()`（RTX 5080 约 `1.4 s`，Intel 核显约 `7.6 s`）即可预编译主桶 GPU shader，消除换句长重编译抖动，使每句 `≤6.4s` 合成稳定在 **RTX 5080 `169–176 ms`**（`6.14s` 句最高 `35×` 实时）或 **Intel 核显 `1,477–1,535 ms`**（最高 `4.0×` 实时）。需注意短句同样运行在固定 `320` 帧主桶耗时上，不会随字数减少而线性缩短。
 

@@ -52,7 +52,8 @@ synth options:
   --cfg-scale <float>       v3 CFM CFG guidance scale >= 0 (default: from config.json)
   --temperature <float>     v3 CFM initial noise temperature >= 0 (default: from config.json)
   --seed <int>              Optional deterministic PRNG seed for v3 CFM
-  --stream                  Synthesize clause-by-clause via synthesizeStream and concatenate
+  --pause-scale <float>     Cross-chunk pause multiplier >= 0 in --stream mode (default: 1.0)
+  --stream                  Synthesize chunk-by-chunk via synthesizeStream with natural pauses
   --json                    Print structured JSON output
   -h, --help                Show help
 
@@ -109,6 +110,7 @@ const COMMON_OPTIONS = {
 const SYNTH_OPTIONS = {
   ...COMMON_OPTIONS,
   out: { type: "string" },
+  "pause-scale": { type: "string" },
   stream: { type: "boolean", default: false },
 };
 
@@ -189,9 +191,13 @@ function parseCommonOptions(values) {
     exclusiveMin: true,
   });
   const noiseScale = parseFloatOpt(values["noise-scale"], "noise-scale", 0.667, { min: 0 });
-  const noiseScaleW = parseFloatOpt(values["noise-scale-w"], "noise-scale-w", 0.8, { min: 0 });
-  const sdpRatio = parseFloatOpt(values["sdp-ratio"], "sdp-ratio", 0.5, { min: 0 });
-  const synthBaseOpts = { lengthScale, noiseScale, noiseScaleW, sdpRatio };
+  const synthBaseOpts = { lengthScale, noiseScale };
+  if (values["noise-scale-w"] !== undefined) {
+    synthBaseOpts.noiseScaleW = parseFloatOpt(values["noise-scale-w"], "noise-scale-w", 0.8, { min: 0 });
+  }
+  if (values["sdp-ratio"] !== undefined) {
+    synthBaseOpts.sdpRatio = parseFloatOpt(values["sdp-ratio"], "sdp-ratio", 0.5, { min: 0 });
+  }
   if (values["n-steps"] !== undefined) {
     synthBaseOpts.nSteps = parseIntOpt(values["n-steps"], "n-steps", 10, { min: 1 });
   }
@@ -276,6 +282,7 @@ async function handleSynth(rawArgs, io) {
   if (!outPath) throw new Error("Missing required option: --out <wav>");
 
   const stream = Boolean(values.stream);
+  const pauseScale = parseFloatOpt(values["pause-scale"], "pause-scale", 1.0, { min: 0 });
 
   let synth = null;
   try {
@@ -293,7 +300,11 @@ async function handleSynth(rawArgs, io) {
       const chunks = [];
       let totalInferSec = 0;
       sampleRate = synth.config.sample_rate;
-      for await (const chunk of synth.synthesizeStream(text, synthOpts)) {
+      for await (const chunk of synth.synthesizeStream(text, {
+        ...synthOpts,
+        pauseScale,
+        appendPause: true,
+      })) {
         chunks.push(chunk.pcm);
         totalInferSec += chunk.inferSec;
         sampleRate = chunk.sampleRate;

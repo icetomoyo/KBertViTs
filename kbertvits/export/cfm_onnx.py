@@ -20,7 +20,11 @@ import onnxruntime as ort
 import torch
 from torch import Tensor, nn
 
-from kbertvits.model.cfm import CFMAcousticModel, cfm_config_from_dict
+from kbertvits.model.cfm import (
+    CFMAcousticModel,
+    TransformerProsodyDurationPredictor,
+    cfm_config_from_dict,
+)
 from kbertvits.model.hift import export_hift_onnx, load_cosyvoice3_hift
 from kbertvits.model.prior import alignment_from_durations, expand_prior
 
@@ -35,6 +39,16 @@ CFM_ENCODER_INPUT_NAMES: tuple[str, ...] = (
     "bert",
     "speaker_embedding",
     "length_scale",
+)
+CFM_ENCODER_PROSODY_INPUT_NAMES: tuple[str, ...] = (
+    "phone",
+    "phone_lengths",
+    "bert",
+    "speaker_embedding",
+    "length_scale",
+    "sdp_ratio",
+    "noise_scale_w",
+    "dp_noise",
 )
 CFM_ENCODER_OUTPUT_NAMES: tuple[str, ...] = (
     "mu_exp",
@@ -67,7 +81,7 @@ class CFMParityResult:
 
 
 class CFMEncoderExportWrapper(nn.Module):
-    """ONNX wrapper for TextEncoder + DurationPredictor + alignment expansion."""
+    """ONNX wrapper for legacy v3.0 Conv1d TextEncoder + DurationPredictor + expansion."""
 
     def __init__(self, model: CFMAcousticModel) -> None:
         super().__init__()
@@ -88,6 +102,45 @@ class CFMEncoderExportWrapper(nn.Module):
             phone, phone_lengths, bert, speaker_embedding=speaker_embedding
         )
         log_w = self.dp(h_x, x_mask, speaker_embedding)
+        w = torch.round(torch.exp(log_w) * length_scale.view(1, 1, 1)).clamp_min(1.0) * x_mask
+        attn, mel_mask = alignment_from_durations(w, x_mask)
+        mu_exp = expand_prior(attn, mu_x) * mel_mask
+        cond_exp = expand_prior(attn, h_x) * mel_mask
+        return mu_exp, cond_exp, mel_mask, w
+
+
+class CFMProsodyEncoderExportWrapper(nn.Module):
+    """ONNX wrapper for v3.1 Transformer prosody DP with deterministic external dp_noise."""
+
+    def __init__(self, model: CFMAcousticModel) -> None:
+        super().__init__()
+        self.enc_p = strip_weight_norm(model.enc_p)
+        self.dp = strip_weight_norm(model.dp)
+        replace_export_ops(self)
+        self.eval()
+
+    def forward(
+        self,
+        phone: Tensor,
+        phone_lengths: Tensor,
+        bert: Tensor,
+        speaker_embedding: Tensor,
+        length_scale: Tensor,
+        sdp_ratio: Tensor,
+        noise_scale_w: Tensor,
+        dp_noise: Tensor,
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+        h_x, mu_x, _, x_mask = self.enc_p(
+            phone, phone_lengths, bert, speaker_embedding=speaker_embedding
+        )
+        log_w = self.dp.predict_log_durations(
+            h_x,
+            x_mask,
+            speaker_embedding,
+            sdp_ratio=sdp_ratio,
+            noise_scale_w=noise_scale_w,
+            dp_noise=dp_noise,
+        )
         w = torch.round(torch.exp(log_w) * length_scale.view(1, 1, 1)).clamp_min(1.0) * x_mask
         attn, mel_mask = alignment_from_durations(w, x_mask)
         mu_exp = expand_prior(attn, mu_x) * mel_mask
@@ -166,8 +219,14 @@ def export_cfm_encoder_onnx(
     opset: int = 18,
     quant: str = "int8-hybrid",
 ) -> Path:
-    """Export ``CFMEncoderExportWrapper`` to ONNX."""
-    wrapper = CFMEncoderExportWrapper(model).to(device="cpu").eval()
+    """Export ``CFMEncoderExportWrapper`` (v3.0) or ``CFMProsodyEncoderExportWrapper`` (v3.1)."""
+    uses_prosody_dp = isinstance(model.dp, TransformerProsodyDurationPredictor)
+    wrapper: nn.Module = (
+        CFMProsodyEncoderExportWrapper(model)
+        if uses_prosody_dp
+        else CFMEncoderExportWrapper(model)
+    )
+    wrapper = wrapper.to(device="cpu").eval()
     cfg = model.config
     t_ph = 16
     gen = torch.Generator().manual_seed(0)
@@ -189,11 +248,31 @@ def export_cfm_encoder_onnx(
         "mel_mask": {0: "batch", 2: "t_mel"},
         "durations": {0: "batch", 2: "t_phone"},
     }
+    if uses_prosody_dp:
+        sdp_ratio = torch.tensor([0.35], dtype=torch.float32)
+        noise_scale_w = torch.tensor([0.8], dtype=torch.float32)
+        dp_noise = torch.randn((1, 1, t_ph), dtype=torch.float32, generator=gen)
+        dynamic_axes["dp_noise"] = {0: "batch", 2: "t_phone"}
+        args: tuple[Tensor, ...] = (
+            phone,
+            phone_lengths,
+            bert,
+            speaker_embedding,
+            length_scale,
+            sdp_ratio,
+            noise_scale_w,
+            dp_noise,
+        )
+        in_names = CFM_ENCODER_PROSODY_INPUT_NAMES
+    else:
+        args = (phone, phone_lengths, bert, speaker_embedding, length_scale)
+        in_names = CFM_ENCODER_INPUT_NAMES
+
     return export_torch_to_onnx(
         wrapper,
-        (phone, phone_lengths, bert, speaker_embedding, length_scale),
+        args,
         Path(output_path),
-        input_names=CFM_ENCODER_INPUT_NAMES,
+        input_names=in_names,
         output_names=CFM_ENCODER_OUTPUT_NAMES,
         dynamic_axes=dynamic_axes,
         opset=opset,
@@ -258,16 +337,17 @@ def export_cfm_model_dir(
     default_voice: str | None = None,
     opset: int = 18,
     quant: str = "int8-hybrid",
+    encoder_quant: str | None = None,
     hift_fp16: bool | None = None,
     n_steps: int = 10,
     cfg_scale: float = 0.7,
     temperature: float = 0.667,
     tokenizer_json: str | Path | None = None,
 ) -> Path:
-    """Export a complete zero-Python KBertViTs v3 desktop ONNX bundle.
+    """Export a complete zero-Python KBertViTs v3 / v3.1 desktop ONNX bundle.
 
     Writes:
-      - ``cfm_encoder.onnx``
+      - ``cfm_encoder.onnx`` (FP16 for v3.1 Transformer DP under ``int8-hybrid`` to avoid 1-frame rounding drift)
       - ``cfm_estimator.onnx``
       - ``hift_vocoder.onnx`` (FP16 with F0 predictor kept in FP32 by default)
       - ``modernbert.onnx`` + ``tokenizer.json`` (when ``bert_model_or_path`` is provided)
@@ -301,7 +381,13 @@ def export_cfm_model_dir(
         "default" if "default" in speaker_map else next(iter(speaker_map))
     )
 
-    export_cfm_encoder_onnx(model, out_dir / "cfm_encoder.onnx", opset=opset, quant=quant)
+    uses_prosody_dp = isinstance(model.dp, TransformerProsodyDurationPredictor)
+    resolved_enc_quant = (
+        encoder_quant
+        if encoder_quant is not None
+        else ("fp16" if (quant == "int8-hybrid" and uses_prosody_dp) else quant)
+    )
+    export_cfm_encoder_onnx(model, out_dir / "cfm_encoder.onnx", opset=opset, quant=resolved_enc_quant)
     export_cfm_estimator_onnx(model, out_dir / "cfm_estimator.onnx", opset=opset, quant=quant)
 
     hift = (
@@ -333,8 +419,12 @@ def export_cfm_model_dir(
     mel_mean = [float(v) for v in model.mel_mean.detach().cpu().float().view(-1).tolist()]
     mel_std = [float(v) for v in model.mel_std.detach().cpu().float().view(-1).tolist()]
 
+    uses_prosody_dp = isinstance(model.dp, TransformerProsodyDurationPredictor)
     config_payload = {
         "architecture": "cfm_hift_v3",
+        "prosody_version": int(cfg.prosody_version),
+        "dp_type": str(cfg.dp_type),
+        "bert_punct_features": bool(cfg.bert_punct_features),
         "sample_rate": int(cfg.sample_rate),
         "hop_length": int(cfg.hop_length),
         "n_fft": int(cfg.n_fft),
@@ -349,6 +439,8 @@ def export_cfm_model_dir(
             "n_steps": int(n_steps),
             "cfg_scale": float(cfg_scale),
             "temperature": float(temperature),
+            "sdp_ratio": 0.35 if uses_prosody_dp else 0.0,
+            "noise_scale_w": 0.8,
             "schedule": "cosine",
         },
         "files": {
@@ -400,6 +492,10 @@ def verify_cfm_onnx_parity(
     sid = torch.tensor([speaker_index], dtype=torch.int64)
     spk_vec = model_cpu.speaker_emb(sid).detach().unsqueeze(-1).numpy().astype(np.float32)
 
+    uses_prosody_dp = isinstance(model_cpu.dp, TransformerProsodyDurationPredictor)
+    sdp_ratio_val = 0.35 if uses_prosody_dp else 0.0
+    noise_scale_w_val = 0.8
+
     with torch.no_grad():
         mel_pt, _, w_pt = model_cpu.infer_mel(
             phone,
@@ -410,6 +506,8 @@ def verify_cfm_onnx_parity(
             cfg_scale=cfg_scale,
             temperature=temperature,
             length_scale=1.0,
+            sdp_ratio=sdp_ratio_val,
+            noise_scale_w=noise_scale_w_val,
             seed=seed,
         )
     mel_pt_np = mel_pt.numpy()
@@ -422,15 +520,26 @@ def verify_cfm_onnx_parity(
         str(m_dir / "cfm_estimator.onnx"), providers=["CPUExecutionProvider"]
     )
     try:
+        enc_feeds: dict[str, np.ndarray] = {
+            "phone": phone.numpy(),
+            "phone_lengths": phone_lengths.numpy(),
+            "bert": bert.numpy(),
+            "speaker_embedding": spk_vec,
+            "length_scale": np.array([1.0], dtype=np.float32),
+        }
+        enc_in_names = {inp.name for inp in enc_sess.get_inputs()}
+        if "dp_noise" in enc_in_names:
+            dp_gen = torch.Generator(device="cpu").manual_seed(int(seed) ^ 0x5A17)
+            dp_noise_np = torch.randn(
+                (1, 1, t_phone), generator=dp_gen, dtype=torch.float32
+            ).numpy()
+            enc_feeds["sdp_ratio"] = np.array([sdp_ratio_val], dtype=np.float32)
+            enc_feeds["noise_scale_w"] = np.array([noise_scale_w_val], dtype=np.float32)
+            enc_feeds["dp_noise"] = dp_noise_np
+
         mu_exp, cond_exp, mel_mask, w_ort = enc_sess.run(
             list(CFM_ENCODER_OUTPUT_NAMES),
-            {
-                "phone": phone.numpy(),
-                "phone_lengths": phone_lengths.numpy(),
-                "bert": bert.numpy(),
-                "speaker_embedding": spk_vec,
-                "length_scale": np.array([1.0], dtype=np.float32),
-            },
+            enc_feeds,
         )
         t_mel = int(mu_exp.shape[-1])
         x0_gen = torch.Generator(device="cpu").manual_seed(seed)

@@ -15,7 +15,11 @@ import json
 import sys
 from collections.abc import Sequence
 
-from .cfm_trainer import preprocess_cfm_dataset, train_cfm_model
+from .cfm_trainer import (
+    augment_manifest_with_multisentence_stitching,
+    preprocess_cfm_dataset,
+    train_cfm_model,
+)
 from .manifest import ComplianceError, validate_manifest
 from .preprocess import preprocess_dataset
 from .trainer import train_model
@@ -203,6 +207,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--seed", type=int, default=1234, help="Random seed.")
     p_tr.add_argument("--json", action="store_true", help="Emit structured JSON report.")
 
+    # stitch-cfm (multi-sentence prosody stitching augmentation)
+    p_scfm = sub.add_parser(
+        "stitch-cfm",
+        help="Augment a compliant manifest with 2-3 sentence stitched utterances and natural room-tone pauses.",
+    )
+    p_scfm.add_argument("--manifest", required=True, help="Input compliant manifest.jsonl.")
+    p_scfm.add_argument("--out-manifest", required=True, help="Output augmented manifest.jsonl.")
+    p_scfm.add_argument("--wav-dir", required=True, help="Directory to write stitched 24 kHz WAV clips.")
+    p_scfm.add_argument("--stitch-ratio", type=float, default=0.35, help="Fraction of stitched utterances to add.")
+    p_scfm.add_argument("--max-sentences", type=int, default=3, help="Max sentences per stitched utterance.")
+    p_scfm.add_argument("--max-duration", type=float, default=15.0, help="Max stitched clip duration in seconds.")
+    p_scfm.add_argument("--min-pause", type=float, default=0.28, help="Min inter-sentence pause in seconds.")
+    p_scfm.add_argument("--max-pause", type=float, default=0.46, help="Max inter-sentence pause in seconds.")
+    p_scfm.add_argument("--seed", type=int, default=1234)
+    p_scfm.add_argument("--json", action="store_true")
+
     # preprocess-cfm (v3 50 Hz 80-Mel for CosyVoice3 HiFTNet)
     p_pcfm = sub.add_parser(
         "preprocess-cfm",
@@ -213,6 +233,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_pcfm.add_argument("--bert", default=None, help="Local ModernBERT directory or HF model ID.")
     p_pcfm.add_argument("--runtime-dir", default=None, help="Optional path to runtime/ directory.")
     p_pcfm.add_argument("--no-trim-silence", action="store_true")
+    p_pcfm.add_argument(
+        "--trim-pad-ms",
+        type=float,
+        default=100.0,
+        help="Natural leading/trailing breath margin preserved when trimming silence (default: 100.0 ms).",
+    )
+    p_pcfm.add_argument(
+        "--no-punct-bert",
+        action="store_true",
+        help="Legacy v3.0 mode: zero out ModernBERT features on punctuation tokens.",
+    )
     p_pcfm.add_argument("--target-dbfs", type=float, default=-20.0)
     p_pcfm.add_argument("--device", default="auto")
     p_pcfm.add_argument("--bert-batch-size", type=int, default=64)
@@ -470,6 +501,41 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         return 0
 
+    if args.command == "stitch-cfm":
+        try:
+            summary_scfm = augment_manifest_with_multisentence_stitching(
+                args.manifest,
+                args.out_manifest,
+                args.wav_dir,
+                stitch_ratio=args.stitch_ratio,
+                max_sentences=args.max_sentences,
+                max_duration_sec=args.max_duration,
+                min_pause_sec=args.min_pause,
+                max_pause_sec=args.max_pause,
+                seed=args.seed,
+            )
+        except ComplianceError as exc:
+            if args.json:
+                print(
+                    json.dumps(
+                        {"ok": False, "error": str(exc), "violations": exc.violations},
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                print(str(exc), file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(dataclasses.asdict(summary_scfm), indent=2, ensure_ascii=False))
+        else:
+            print(
+                f"Stitched +{summary_scfm.stitched_records} multi-sentence clips "
+                f"({summary_scfm.source_records} -> {summary_scfm.total_records}) -> "
+                f"{summary_scfm.out_manifest}"
+            )
+        return 0
+
     if args.command == "preprocess-cfm":
         try:
             summary_pcfm = preprocess_cfm_dataset(
@@ -478,6 +544,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 bert_model_or_path=args.bert,
                 runtime_dir=args.runtime_dir,
                 trim_silence=not args.no_trim_silence,
+                trim_pad_ms=args.trim_pad_ms,
+                include_punct_bert=not args.no_punct_bert,
                 target_dbfs=args.target_dbfs,
                 device=args.device,
                 bert_batch_size=args.bert_batch_size,

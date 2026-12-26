@@ -49,6 +49,17 @@ from .trainer import (
 
 
 @dataclass(frozen=True)
+class StitchSummary:
+    """Summary of multi-sentence stitching augmentation for natural inter-sentence pauses."""
+
+    source_records: int
+    stitched_records: int
+    total_records: int
+    out_manifest: str
+    stitched_wav_dir: str
+
+
+@dataclass(frozen=True)
 class CFMPreprocessSummary:
     cache_dir: str
     total_records: int
@@ -60,6 +71,285 @@ class CFMPreprocessSummary:
     n_mels: int
     mel_mean: float
     mel_std: float
+    bert_punct_features: bool = True
+    trim_pad_ms: float = 100.0
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
+
+
+def _ensure_terminal_punct(text: str) -> tuple[str, str]:
+    """Ensure a non-final stitched sentence ends with explicit terminal punctuation."""
+    s = text.strip()
+    if not s:
+        return s, "."
+    if s[-1] in "。！？!?.":
+        return s, s[-1]
+    if s[-1] in "，,、；;：:":
+        term = "。" if _has_cjk(s) else "."
+        return s[:-1] + term, term
+    term = "。" if _has_cjk(s) else "."
+    return s + term, term
+
+
+def _join_stitched_texts(parts: Sequence[str]) -> str:
+    """Join multiple sentences cleanly with terminal punctuation and natural spacing."""
+    out_parts: list[str] = []
+    for idx, raw in enumerate(parts):
+        s = raw.strip()
+        if not s:
+            continue
+        if idx < len(parts) - 1:
+            s, _ = _ensure_terminal_punct(s)
+        if not out_parts:
+            out_parts.append(s)
+            continue
+        prev = out_parts[-1]
+        needs_space = prev[-1].isascii() and s[0].isascii()
+        out_parts.append((" " if needs_space else "") + s)
+    return "".join(out_parts)
+
+
+def _extract_quiet_room_tone(
+    audio: np.ndarray,
+    sample_rate: int,
+    *,
+    win_ms: float = 40.0,
+    max_rms: float = 2.5e-3,
+) -> np.ndarray | None:
+    """Extract the quietest edge margin slice as natural room tone for pause filling."""
+    win = max(64, round(sample_rate * win_ms / 1000.0))
+    margin = min(audio.size, round(sample_rate * 0.25))
+    if margin < win:
+        return None
+    candidates = [audio[:margin], audio[-margin:]]
+    best_slice: np.ndarray | None = None
+    best_rms = float("inf")
+    step = max(32, win // 4)
+    for seg in candidates:
+        for start in range(0, seg.size - win + 1, step):
+            sl = seg[start : start + win]
+            rms = float(np.sqrt(np.mean(np.square(sl, dtype=np.float64))))
+            if rms < best_rms:
+                best_rms = rms
+                best_slice = sl
+    if best_slice is None or best_rms <= 1e-6:
+        return None
+    room = best_slice.astype(np.float32, copy=True)
+    if best_rms > max_rms:
+        room *= float(max_rms / best_rms)
+    return room
+
+
+def _build_natural_pause_audio(
+    prev_audio: np.ndarray,
+    next_audio: np.ndarray,
+    n_gap: int,
+    sample_rate: int,
+    np_rng: np.random.Generator,
+) -> np.ndarray:
+    """Synthesize a smooth, realistic room-tone silence gap (never harsh digital zero)."""
+    if n_gap <= 0:
+        return np.zeros(0, dtype=np.float32)
+    room = _extract_quiet_room_tone(prev_audio, sample_rate)
+    if room is None:
+        room = _extract_quiet_room_tone(next_audio, sample_rate)
+    if room is None or room.size < 64:
+        # Subtle -65 dBFS noise floor keeps Log-Mel smooth and free of artificial step edges.
+        return np_rng.normal(0.0, 4.5e-4, size=n_gap).astype(np.float32)
+
+    # Overlap-add mirrored room-tone tiles to avoid periodic buzz
+    tile = np.concatenate([room, room[::-1]])
+    repeats = (n_gap // tile.size) + 2
+    gap = np.tile(tile, repeats)[:n_gap].astype(np.float32, copy=True)
+    fade = min(n_gap // 4, max(16, round(sample_rate * 0.01)))
+    if fade > 0:
+        ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade, dtype=np.float32)))
+        gap[:fade] *= ramp
+        gap[-fade:] *= ramp[::-1]
+    return gap
+
+
+def _apply_edge_fade_np(audio: np.ndarray, sample_rate: int, fade_ms: float = 12.0) -> np.ndarray:
+    """Apply short raised-cosine fade-in/out to prevent splice clicks."""
+    out = np.array(audio, dtype=np.float32, copy=True)
+    fade = min(out.size // 4, max(0, round(sample_rate * fade_ms / 1000.0)))
+    if fade > 1:
+        ramp = 0.5 * (1.0 - np.cos(np.linspace(0.0, np.pi, fade, dtype=np.float32)))
+        out[:fade] *= ramp
+        out[-fade:] *= ramp[::-1]
+    return out
+
+
+def augment_manifest_with_multisentence_stitching(
+    manifest_path: str | Path,
+    out_manifest_path: str | Path,
+    stitched_wav_dir: str | Path,
+    *,
+    stitch_ratio: float = 0.35,
+    max_sentences: int = 3,
+    max_duration_sec: float = 15.0,
+    sample_rate: int = 24000,
+    trim_pad_ms: float = 80.0,
+    min_pause_sec: float = 0.28,
+    max_pause_sec: float = 0.46,
+    seed: int = 1234,
+) -> StitchSummary:
+    """Create compliant 2-3 sentence stitched utterances with realistic inter-sentence pauses.
+
+    Records are grouped strictly by ``(speaker_id, license, provenance, source_id,
+    teacher_model_id, anti_distill_free)`` so compliance metadata and speaker identity
+    remain 100% intact. Stitched WAVs are normalized, cross-faded, and joined with
+    realistic low-level room-tone pauses (280-460 ms), giving ModernBERT and MAS true
+    joint multi-sentence context during ``preprocess_cfm_dataset``.
+    """
+    m_path = Path(manifest_path)
+    val = validate_manifest(m_path, check_audio_exists=True)
+    records = val.records
+
+    out_m = Path(out_manifest_path)
+    out_m.parent.mkdir(parents=True, exist_ok=True)
+    wav_dir = Path(stitched_wav_dir)
+    wav_dir.mkdir(parents=True, exist_ok=True)
+
+    # Preserve all original records with resolved absolute audio paths
+    final_rows: list[dict[str, Any]] = []
+    groups: dict[tuple[Any, ...], list[tuple[Any, Path]]] = {}
+    for rec in records:
+        abs_audio = resolve_audio_path(rec.audio_path, m_path.parent).resolve()
+        row: dict[str, Any] = {
+            "id": rec.id,
+            "audio_path": str(abs_audio),
+            "text": rec.text,
+            "language": rec.language,
+            "speaker_id": rec.speaker_id,
+            "source_id": rec.source_id,
+            "license": rec.license,
+            "provenance": rec.provenance,
+        }
+        if rec.teacher_model_id is not None:
+            row["teacher_model_id"] = rec.teacher_model_id
+        if rec.anti_distill_free is not None:
+            row["anti_distill_free"] = rec.anti_distill_free
+        final_rows.append(row)
+
+        key = (
+            rec.speaker_id,
+            rec.license,
+            rec.provenance,
+            rec.source_id,
+            rec.teacher_model_id,
+            rec.anti_distill_free,
+        )
+        groups.setdefault(key, []).append((rec, abs_audio))
+
+    py_rng = random.Random(seed)
+    np_rng = np.random.default_rng(seed)
+    audio_cache: dict[str, np.ndarray] = {}
+
+    def _load_conditioned(rec_id: str, path: Path) -> np.ndarray:
+        cached = audio_cache.get(rec_id)
+        if cached is not None:
+            return cached
+        arr = load_audio_mono(path, target_sample_rate=sample_rate)
+        arr = trim_leading_trailing_silence(arr, sample_rate=sample_rate, pad_ms=trim_pad_ms)
+        arr = normalize_loudness(arr, target_dbfs=-20.0)
+        # Keep bounded cache so large Stage 1 runs stay light on RAM
+        if len(audio_cache) > 512:
+            audio_cache.clear()
+        audio_cache[rec_id] = arr
+        return arr
+
+    stitched_count = 0
+    if stitch_ratio > 0.0 and max_sentences >= 2:
+        for _key, items in sorted(groups.items(), key=lambda kv: str(kv[0])):
+            if len(items) < 2:
+                continue
+            target_n = max(1, round(len(items) * float(stitch_ratio)))
+            for s_idx in range(target_n):
+                k = 3 if (max_sentences >= 3 and len(items) >= 3 and py_rng.random() < 0.30) else 2
+                chosen = py_rng.sample(items, k)
+                clips: list[np.ndarray] = []
+                texts: list[str] = []
+                langs: set[str] = set()
+                total_samples = 0
+                ok = True
+                for rec, path in chosen:
+                    arr = _load_conditioned(rec.id, path)
+                    if arr.size < round(sample_rate * 0.3):
+                        ok = False
+                        break
+                    clips.append(arr)
+                    texts.append(rec.text)
+                    langs.add(rec.language)
+                    total_samples += arr.size
+                if not ok or len(clips) < 2:
+                    continue
+
+                # Estimate total duration including pauses; drop 3rd clip if too long
+                while len(clips) > 2 and (total_samples / float(sample_rate)) + 0.45 * (len(clips) - 1) > max_duration_sec:
+                    total_samples -= clips.pop().size
+                    texts.pop()
+                if (total_samples / float(sample_rate)) + max_pause_sec * (len(clips) - 1) > max_duration_sec:
+                    continue
+
+                pieces: list[np.ndarray] = []
+                for idx, clip in enumerate(clips):
+                    faded = _apply_edge_fade_np(clip, sample_rate, fade_ms=12.0)
+                    pieces.append(faded)
+                    if idx < len(clips) - 1:
+                        _, term = _ensure_terminal_punct(texts[idx])
+                        lo = min_pause_sec + (0.04 if term in "！？!?" else 0.0)
+                        hi = max_pause_sec + (0.04 if term in "！？!?" else 0.0)
+                        pause_sec = py_rng.uniform(lo, hi)
+                        n_gap = max(1, round(pause_sec * sample_rate))
+                        pieces.append(
+                            _build_natural_pause_audio(
+                                faded, clips[idx + 1], n_gap, sample_rate, np_rng
+                            )
+                        )
+
+                merged_wav = np.concatenate(pieces)
+                if merged_wav.size / float(sample_rate) > max_duration_sec:
+                    continue
+
+                base_rec = chosen[0][0]
+                safe_spk = "".join(c if c.isalnum() or c in "-_" else "_" for c in base_rec.speaker_id)
+                stitched_id = f"stitch_{safe_spk}_{stitched_count:06d}"
+                out_wav = (wav_dir / f"{stitched_id}.wav").resolve()
+                _write_pcm16_wav(out_wav, merged_wav, sample_rate=sample_rate)
+
+                stitched_lang = next(iter(langs)) if len(langs) == 1 else "mix"
+                stitched_row: dict[str, Any] = {
+                    "id": stitched_id,
+                    "audio_path": str(out_wav),
+                    "text": _join_stitched_texts(texts),
+                    "language": stitched_lang,
+                    "speaker_id": base_rec.speaker_id,
+                    "source_id": base_rec.source_id,
+                    "license": base_rec.license,
+                    "provenance": base_rec.provenance,
+                }
+                if base_rec.teacher_model_id is not None:
+                    stitched_row["teacher_model_id"] = base_rec.teacher_model_id
+                if base_rec.anti_distill_free is not None:
+                    stitched_row["anti_distill_free"] = base_rec.anti_distill_free
+                final_rows.append(stitched_row)
+                stitched_count += 1
+
+    with out_m.open("w", encoding="utf-8", newline="\n") as fh:
+        for row in final_rows:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    validate_manifest(out_m, check_audio_exists=True)
+    return StitchSummary(
+        source_records=len(records),
+        stitched_records=stitched_count,
+        total_records=len(final_rows),
+        out_manifest=str(out_m),
+        stitched_wav_dir=str(wav_dir),
+    )
 
 
 def preprocess_cfm_dataset(
@@ -69,6 +359,8 @@ def preprocess_cfm_dataset(
     bert_model_or_path: Any = None,
     runtime_dir: str | Path | None = None,
     trim_silence: bool = True,
+    trim_pad_ms: float = 100.0,
+    include_punct_bert: bool = True,
     target_dbfs: float = -20.0,
     min_frames: int = 16,
     max_frames: int = 1000,
@@ -96,6 +388,7 @@ def preprocess_cfm_dataset(
         bert_channels=256,
         backend=bert_backend,
         batch_size=bert_batch_size,
+        include_punct=include_punct_bert,
     )
 
     speaker_ids = sorted({rec.speaker_id for rec in records})
@@ -117,7 +410,9 @@ def preprocess_cfm_dataset(
         audio_path = resolve_audio_path(rec.audio_path, m_path.parent)
         audio = load_audio_mono(audio_path, target_sample_rate=mel_cfg.sample_rate)
         if trim_silence:
-            audio = trim_leading_trailing_silence(audio, sample_rate=mel_cfg.sample_rate)
+            audio = trim_leading_trailing_silence(
+                audio, sample_rate=mel_cfg.sample_rate, pad_ms=trim_pad_ms
+            )
         audio = normalize_loudness(audio, target_dbfs=target_dbfs)
 
         # Pad/align to hop_length=480 multiple cleanly
@@ -180,10 +475,17 @@ def preprocess_cfm_dataset(
         for row in kept_rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    cfg = CFMConfig(num_speakers=len(speaker_to_id))
+    cfg = CFMConfig(
+        num_speakers=len(speaker_to_id),
+        prosody_version=2 if include_punct_bert else 1,
+        bert_punct_features=bool(include_punct_bert),
+    )
     cfg.resolve_dimensions()
     meta = {
         "format": "kbertvits_cfm_v3",
+        "prosody_version": int(cfg.prosody_version),
+        "bert_punct_features": bool(include_punct_bert),
+        "trim_pad_ms": float(trim_pad_ms),
         "sample_rate": mel_cfg.sample_rate,
         "hop_length": mel_cfg.hop_length,
         "n_fft": mel_cfg.n_fft,
@@ -209,6 +511,8 @@ def preprocess_cfm_dataset(
         n_mels=mel_cfg.n_mels,
         mel_mean=float(mean_vec.mean().item()),
         mel_std=float(std_vec.mean().item()),
+        bert_punct_features=bool(include_punct_bert),
+        trim_pad_ms=float(trim_pad_ms),
     )
 
 

@@ -16,7 +16,9 @@ export {
   SYMBOLS,
   SYMBOL_TO_ID,
   VOCAB_SIZE,
+  computeBoundaryPauseMs,
   normalizeText,
+  planSpeechChunks,
   splitClauses,
   textToPhones,
 } from "./g2p.mjs";

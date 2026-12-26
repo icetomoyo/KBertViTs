@@ -85,3 +85,20 @@ Design for **KBot desktop embedding** and **Agent-first operation (Core Library 
   FFmpeg dependencies, and align with KBot's built-in `onnxruntime-node` & `pinyin-pro`.
 - Run a license check before merging new dependencies and keep
   `THIRD_PARTY_NOTICES.md` up to date.
+
+---
+
+## 5. Cloud Training Workflow (Google Drive + Colab GPU)
+
+When full base-model training or multi-speaker fine-tuning is needed (beyond quick local smoke tests):
+
+1. **Author & Verify Locally First**: Implement model/data/runtime changes and pass both `pytest` and `node --test` locally.
+2. **Package Clean Repo Tarball & Turnkey Notebook**: Pack tracked source (`kbertvits/`, `runtime/`, `pyproject.toml`, etc., excluding `.venv/`, `node_modules/`, weights, datasets) into `kbertvits_repo_v<X>.tar.gz`, and generate a self-contained Colab notebook (`KBertViTs_v<X>_Colab.ipynb`) that:
+   - Mounts Google Drive under `/content/drive/MyDrive/KBertViTs_v2/`,
+   - Pulls datasets/pretrained weights on Colab's high-speed network,
+   - Supports resumable checkpoints and status tracking (`results/status.json`),
+   - **Tees ALL stdout/stderr and uncaught exception tracebacks live to `results/run.log` on Drive** (and writes `stage: "FAILED", error: ...` into `results/status.json` on any error), so the agent can inspect real-time progress and diagnose failures 100% autonomously even after the user closes the Colab browser tab,
+   - Exports checkpoints / ONNX bundles / evaluation WAVs directly to Drive,
+   - Waits 30s to flush Drive and calls `runtime.unassign()` automatically when finished.
+3. **Upload via `gdrive` Plugin**: Upload the tarball and `.ipynb` (`--mime-type "application/vnd.google.colaboratory"`) directly to the user's `KBertViTs_v2` Drive folder and hand the user the direct Colab URL so they can select **G4 / A100 GPU** and click **Run all** (do NOT rely on `colab` CLI to snag GPUs).
+4. **Monitor & Pull Back**: Monitor via `gdrive readonly download` on `results/status.json`, `results/run.log`, and `checkpoints/.../metrics.jsonl`, and check active Colab GPU assignment/balance via `ssh icetomoyo@192.168.1.249 'PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH" colab --auth adc sessions && colab --auth adc usage'` (use `--auth adc` over non-interactive SSH to avoid macOS keychain lock `-25308`). Once finished, pull back the exported ONNX bundle & eval WAVs locally and run desktop CPU/DirectML verification.

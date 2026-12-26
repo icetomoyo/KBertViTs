@@ -17,7 +17,12 @@ import {
   SYMBOL_TO_ID,
   VOCAB_SIZE,
 } from "../src/symbols.mjs";
-import { splitClauses, textToPhones } from "../src/g2p.mjs";
+import {
+  computeBoundaryPauseMs,
+  planSpeechChunks,
+  splitClauses,
+  textToPhones,
+} from "../src/g2p.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BATCH_SCRIPT = resolve(__dirname, "..", "g2p-batch.mjs");
@@ -309,4 +314,44 @@ test("g2p-batch.mjs processes stdin JSONL to stdout JSONL and rejects malformed 
   });
   assert.notEqual(badRun.status, 0, "malformed JSON must exit non-zero");
   assert.ok(badRun.stderr.trim().length > 0, "malformed JSON must write error to stderr");
+});
+
+test("v3.1 punctuation hierarchy maps 、 to SP and ：/: to ; while preserving time normalization", () => {
+  const res = textToPhones("三点改进：停顿自然、衔接流畅，上午 9:30 发布。");
+  assertAlignmentInvariants(res, "v3.1 punct hierarchy");
+  const raw = stripBlanksAndSentinels(res.phones);
+  assert.ok(raw.includes("SP"), `expected SP for 、 in ${JSON.stringify(raw)}`);
+  assert.ok(raw.includes(";"), `expected ; for ： in ${JSON.stringify(raw)}`);
+  assert.ok(raw.includes(","), `expected , for ， in ${JSON.stringify(raw)}`);
+  assert.ok(raw.includes("."), `expected . for 。 in ${JSON.stringify(raw)}`);
+  assert.ok(res.normText.includes("九点三十分"), `time should remain intact: ${res.normText}`);
+});
+
+test("planSpeechChunks merges short multi-sentence groups and preserves paragraph pauses", () => {
+  assert.deepEqual(planSpeechChunks("   "), []);
+
+  // Ultra-short opener ("好的。") merges with next short sentence into one natural breath
+  const quick = planSpeechChunks("好的。我马上帮你处理。");
+  assert.equal(quick.length, 1);
+  assert.equal(quick[0].text, "好的。我马上帮你处理。");
+  assert.equal(quick[0].boundary, "end");
+  assert.equal(quick[0].pauseAfterMs, 0);
+
+  // Paragraph breaks (\n\n) carry 480 ms pause; single line breaks (\n) carry 340 ms pause
+  const para = planSpeechChunks("第一段第一句。第一段第二句。\n\n第二段第一行\n第二段第二行");
+  assert.equal(para.length, 3);
+  assert.equal(para[0].boundary, "paragraph");
+  assert.equal(para[0].pauseAfterMs, 480);
+  assert.equal(para[1].boundary, "newline");
+  assert.equal(para[1].pauseAfterMs, 340);
+  assert.equal(para[2].boundary, "end");
+  assert.equal(para[2].pauseAfterMs, 0);
+
+  // pauseScale=0 zeroes all pauses; boundary pause helper differentiates tiers
+  assert.equal(computeBoundaryPauseMs("你好。", { pauseScale: 1.0 }), 320);
+  assert.equal(computeBoundaryPauseMs("例如：", { pauseScale: 1.0 }), 200);
+  assert.equal(computeBoundaryPauseMs("你好，", { pauseScale: 1.0 }), 140);
+  assert.equal(computeBoundaryPauseMs("小标题", { isNewlineEnd: true, pauseScale: 1.0 }), 340);
+  assert.equal(computeBoundaryPauseMs("你好。", { isParagraphEnd: true, pauseScale: 1.0 }), 480);
+  assert.equal(computeBoundaryPauseMs("你好。", { pauseScale: 0 }), 0);
 });

@@ -18,7 +18,12 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
-import { splitClauses, textToPhones } from "./g2p.mjs";
+import {
+  computeBoundaryPauseMs,
+  planSpeechChunks,
+  splitLinesWithBreaks,
+  textToPhones,
+} from "./g2p.mjs";
 import {
   alignBertFeatures,
   loadTokenizer,
@@ -347,11 +352,44 @@ function fillUniform(buf, rng) {
   }
 }
 
+function applyEdgeFade(pcm, sampleRate, fadeMs = 6) {
+  if (!pcm || pcm.length === 0 || fadeMs <= 0 || sampleRate <= 0) {
+    return pcm;
+  }
+  const fadeSamples = Math.min(Math.floor(pcm.length / 4), Math.round((sampleRate * fadeMs) / 1000));
+  if (fadeSamples <= 1) return pcm;
+  const out = new Float32Array(pcm);
+  const denom = fadeSamples - 1;
+  for (let i = 0; i < fadeSamples; i += 1) {
+    const gain = 0.5 * (1.0 - Math.cos((Math.PI * i) / denom));
+    out[i] *= gain;
+    out[out.length - 1 - i] *= gain;
+  }
+  return out;
+}
+
+function appendSilenceSamples(pcm, sampleRate, pauseMs) {
+  if (!pauseMs || pauseMs <= 0 || sampleRate <= 0) return pcm;
+  const extra = Math.round((sampleRate * pauseMs) / 1000);
+  if (extra <= 0) return pcm;
+  const out = new Float32Array(pcm.length + extra);
+  out.set(pcm, 0);
+  return out;
+}
+
 function parseConfig(rawConfig, modelDir) {
   const architecture =
     typeof rawConfig?.architecture === "string" && rawConfig.architecture.trim()
       ? rawConfig.architecture.trim()
       : "vits_v2";
+  const prosodyVersion = Number.isInteger(Number(rawConfig?.prosody_version))
+    ? Number(rawConfig.prosody_version)
+    : 1;
+  const dpType =
+    typeof rawConfig?.dp_type === "string" && rawConfig.dp_type.trim()
+      ? rawConfig.dp_type.trim()
+      : "conv";
+  const bertPunctFeatures = Boolean(rawConfig?.bert_punct_features);
   const sampleRate = Number(rawConfig?.sample_rate);
   const hopLength = Number(rawConfig?.hop_length);
   const bertChannels = Number(rawConfig?.bert_channels);
@@ -395,12 +433,21 @@ function parseConfig(rawConfig, modelDir) {
       n_steps: Number.isInteger(Number(rawDef.n_steps)) && Number(rawDef.n_steps) > 0 ? Number(rawDef.n_steps) : 10,
       cfg_scale: Number.isFinite(Number(rawDef.cfg_scale)) ? Number(rawDef.cfg_scale) : 0.7,
       temperature: Number.isFinite(Number(rawDef.temperature)) ? Number(rawDef.temperature) : 0.667,
+      sdp_ratio: Number.isFinite(Number(rawDef.sdp_ratio))
+        ? Number(rawDef.sdp_ratio)
+        : dpType === "transformer"
+          ? 0.35
+          : 0.0,
+      noise_scale_w: Number.isFinite(Number(rawDef.noise_scale_w)) ? Number(rawDef.noise_scale_w) : 0.8,
     });
   }
 
   return Object.freeze({
     ...rawConfig,
     architecture,
+    prosody_version: prosodyVersion,
+    dp_type: dpType,
+    bert_punct_features: bertPunctFeatures,
     sample_rate: sampleRate,
     hop_length: hopLength,
     n_mels: nMels,
@@ -584,7 +631,9 @@ export async function createSynthesizer({
       return new Float32Array(numPhones * bertChannels);
     }
 
-    const { encoded, groups } = prepareSegmentBertEncoding(g2p.segments, tokenizer);
+    const { encoded, groups } = prepareSegmentBertEncoding(g2p.segments, tokenizer, {
+      includePunct: config.bert_punct_features,
+    });
     const seqLen = encoded.inputIds.length;
     if (seqLen === 0) {
       return new Float32Array(numPhones * bertChannels);
@@ -639,8 +688,8 @@ export async function createSynthesizer({
       voice = defaultVoice,
       lengthScale = 1.0,
       noiseScale = 0.667,
-      noiseScaleW = 0.8,
-      sdpRatio = 0.5,
+      noiseScaleW = isCfmV3 ? (config.cfm_defaults?.noise_scale_w ?? 0.8) : 0.8,
+      sdpRatio = isCfmV3 ? (config.cfm_defaults?.sdp_ratio ?? 0.0) : 0.5,
       nSteps = config.cfm_defaults?.n_steps ?? 10,
       cfgScale = config.cfm_defaults?.cfg_scale ?? 0.7,
       temperature = config.cfm_defaults?.temperature ?? 0.667,
@@ -663,6 +712,71 @@ export async function createSynthesizer({
     }
     if (!Number.isFinite(noiseScale) || !Number.isFinite(noiseScaleW) || !Number.isFinite(sdpRatio)) {
       throw new RangeError("noiseScale, noiseScaleW, and sdpRatio must be finite numbers");
+    }
+
+    // Preserve explicit line breaks (\n) and paragraph breaks (\n\n) in single-shot
+    // synthesis as well, so multi-line lists or unpunctuated headings pause naturally
+    // instead of having newlines stripped by text normalization.
+    if (/[\r\n]/.test(String(text ?? ""))) {
+      const lineBlocks = splitLinesWithBreaks(text);
+      if (lineBlocks.length > 1) {
+        const pauseScale =
+          opts.pauseScale !== undefined && Number.isFinite(Number(opts.pauseScale)) && Number(opts.pauseScale) >= 0
+            ? Number(opts.pauseScale)
+            : 1.0;
+        const pieces = [];
+        const durPieces = [];
+        let totalInferSec = 0;
+        let totalSamples = 0;
+        let totalDurLen = 0;
+        for (let bIdx = 0; bIdx < lineBlocks.length; bIdx += 1) {
+          if (signal?.aborted) {
+            throw makeAbortError();
+          }
+          const blk = lineBlocks[bIdx];
+          const subSeed = seed !== undefined && seed !== null ? Number(seed) + bIdx * 31 : undefined;
+          const subRes = await synthesize(blk.text, { ...opts, seed: subSeed });
+          totalInferSec += subRes.inferSec;
+          if (subRes.pcm.length > 0) {
+            let segPcm = applyEdgeFade(subRes.pcm, subRes.sampleRate, 6);
+            if (bIdx < lineBlocks.length - 1) {
+              const pauseMs = computeBoundaryPauseMs(blk.text, {
+                isParagraphEnd: blk.breakType === "paragraph",
+                isNewlineEnd: blk.breakType === "newline",
+                pauseScale: pauseScale * lengthScale,
+              });
+              segPcm = appendSilenceSamples(segPcm, subRes.sampleRate, pauseMs);
+            }
+            pieces.push(segPcm);
+            totalSamples += segPcm.length;
+          }
+          if (subRes.durations.length > 0) {
+            durPieces.push(subRes.durations);
+            totalDurLen += subRes.durations.length;
+          }
+        }
+        const mergedPcm = new Float32Array(totalSamples);
+        let pOff = 0;
+        for (const p of pieces) {
+          mergedPcm.set(p, pOff);
+          pOff += p.length;
+        }
+        const mergedDurs = new Float32Array(totalDurLen);
+        let dOff = 0;
+        for (const d of durPieces) {
+          mergedDurs.set(d, dOff);
+          dOff += d.length;
+        }
+        const durationSec = mergedPcm.length / config.sample_rate;
+        return {
+          pcm: mergedPcm,
+          sampleRate: config.sample_rate,
+          durationSec,
+          inferSec: totalInferSec,
+          rtf: durationSec > 0 ? totalInferSec / durationSec : 0,
+          durations: mergedDurs,
+        };
+      }
     }
 
     const g2p = textToPhones(text);
@@ -706,21 +820,47 @@ export async function createSynthesizer({
       const speakerTensor = new ort.Tensor("float32", speakerVec, [1, config.speaker_channels, 1]);
       const lengthScaleTensor = new ort.Tensor("float32", new Float32Array([lengthScale]), [1]);
 
+      const encInputNames = Array.isArray(cfmEncoderSession.inputNames)
+        ? cfmEncoderSession.inputNames
+        : null;
+      const usesProsodyInputs = encInputNames
+        ? encInputNames.includes("dp_noise")
+        : config.dp_type === "transformer";
+
+      let sdpRatioTensor = null;
+      let noiseScaleWTensor = null;
+      let dpNoiseTensor = null;
+      const encFeeds = {
+        phone: phoneTensor,
+        phone_lengths: phoneLenTensor,
+        bert: bertTensor,
+        speaker_embedding: speakerTensor,
+        length_scale: lengthScaleTensor,
+      };
+      if (usesProsodyInputs) {
+        const dpRng = makeRng(seed !== undefined && seed !== null ? (Number(seed) ^ 0x5a17) : undefined);
+        const dpNoiseBuf = new Float32Array(numPhones);
+        fillGaussian(dpNoiseBuf, dpRng, 1.0);
+        sdpRatioTensor = new ort.Tensor("float32", new Float32Array([sdpRatio]), [1]);
+        noiseScaleWTensor = new ort.Tensor("float32", new Float32Array([noiseScaleW]), [1]);
+        dpNoiseTensor = new ort.Tensor("float32", dpNoiseBuf, [1, 1, numPhones]);
+        encFeeds.sdp_ratio = sdpRatioTensor;
+        encFeeds.noise_scale_w = noiseScaleWTensor;
+        encFeeds.dp_noise = dpNoiseTensor;
+      }
+
       let encOutputs;
       try {
-        encOutputs = await cfmEncoderSession.run({
-          phone: phoneTensor,
-          phone_lengths: phoneLenTensor,
-          bert: bertTensor,
-          speaker_embedding: speakerTensor,
-          length_scale: lengthScaleTensor,
-        });
+        encOutputs = await cfmEncoderSession.run(encFeeds);
       } finally {
         disposeTensor(phoneTensor);
         disposeTensor(phoneLenTensor);
         disposeTensor(bertTensor);
         disposeTensor(speakerTensor);
         disposeTensor(lengthScaleTensor);
+        disposeTensor(sdpRatioTensor);
+        disposeTensor(noiseScaleWTensor);
+        disposeTensor(dpNoiseTensor);
       }
 
       const muExpTensor = encOutputs.mu_exp;
@@ -978,25 +1118,49 @@ export async function createSynthesizer({
   }
 
   /**
-   * Stream clause-by-clause synthesis using `splitClauses(text)`.
+   * Stream synthesis with natural multi-sentence grouping (enabled by default for v3.1
+   * prosody models) and calibrated cross-chunk pause metadata + click-free edge fades.
    *
-   * Checks `opts.signal?.aborted` before and after each clause so barge-in
-   * stops remaining clauses immediately and returns cleanly without throwing.
+   * Checks `opts.signal?.aborted` before and after each chunk so barge-in
+   * stops remaining chunks immediately and returns cleanly without throwing.
    */
   async function* synthesizeStream(text, opts = {}) {
     assertOpen();
-    const { signal, maxChars, ...synthOpts } = opts;
+    const {
+      signal,
+      maxChars,
+      firstMaxChars,
+      naturalGrouping,
+      pauseScale = 1.0,
+      appendPause,
+      edgeFadeMs = 6,
+      ...synthOpts
+    } = opts;
     if (signal?.aborted) return;
 
-    const clauses = splitClauses(text, maxChars !== undefined ? { maxChars } : undefined);
-    const total = clauses.length;
+    const mergeSentences =
+      naturalGrouping !== undefined ? Boolean(naturalGrouping) : config.prosody_version >= 2;
+    const shouldAppendPause =
+      appendPause !== undefined ? Boolean(appendPause) : config.prosody_version >= 2;
+    const effectivePauseScale =
+      Number.isFinite(Number(pauseScale)) && Number(pauseScale) >= 0
+        ? Number(pauseScale) * (Number.isFinite(Number(synthOpts.lengthScale)) ? Number(synthOpts.lengthScale) : 1.0)
+        : 1.0;
+
+    const planned = planSpeechChunks(text, {
+      ...(firstMaxChars !== undefined ? { firstMaxChars } : {}),
+      ...(maxChars !== undefined ? { maxChars } : { maxChars: mergeSentences ? 44 : 36 }),
+      mergeSentences,
+      pauseScale: effectivePauseScale,
+    });
+    const total = planned.length;
 
     for (let index = 0; index < total; index += 1) {
       if (signal?.aborted) return;
-      const clause = clauses[index];
+      const item = planned[index];
       let result;
       try {
-        result = await synthesize(clause, { ...synthOpts, signal });
+        result = await synthesize(item.text, { ...synthOpts, signal });
       } catch (err) {
         if (err?.name === "AbortError" && signal?.aborted) {
           return;
@@ -1004,13 +1168,20 @@ export async function createSynthesizer({
         throw err;
       }
       if (signal?.aborted) return;
+
+      let outPcm = applyEdgeFade(result.pcm, result.sampleRate, edgeFadeMs);
+      if (shouldAppendPause && item.pauseAfterMs > 0) {
+        outPcm = appendSilenceSamples(outPcm, result.sampleRate, item.pauseAfterMs);
+      }
       yield {
-        clause,
-        pcm: result.pcm,
+        clause: item.text,
+        boundary: item.boundary,
+        pauseAfterMs: item.pauseAfterMs,
+        pcm: outPcm,
         sampleRate: result.sampleRate,
         index,
         total,
-        durationSec: result.durationSec,
+        durationSec: outPcm.length / result.sampleRate,
         inferSec: result.inferSec,
       };
     }

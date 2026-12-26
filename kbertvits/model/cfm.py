@@ -30,10 +30,13 @@ from .spectral import MelConfig
 from .text_encoder import TextEncoder, TextEncoderConfig
 from .transformer import Transformer, TransformerConfig
 
+# Punctuation symbol IDs from runtime/src/symbols.mjs (zh_en_v1): , . ? ! ; - SP
+DEFAULT_PUNCT_TOKEN_IDS: tuple[int, ...] = (4, 5, 6, 7, 8, 9, 10)
+
 
 @dataclass
 class CFMConfig:
-    """Configuration for the v3 decoupled OT-CFM Mel acoustic model."""
+    """Configuration for the v3 / v3.1 decoupled OT-CFM Mel acoustic model."""
 
     n_mels: int = 80
     sample_rate: int = 24000
@@ -42,6 +45,13 @@ class CFMConfig:
     hop_length: int = 480
     num_speakers: int = 1
     speaker_channels: int = 512
+
+    # Prosody architecture version:
+    # - 1: legacy v3.0 (Conv1d deterministic DP, zeroed punctuation BERT)
+    # - 2: v3.1 natural prosody (RoPE Transformer + heteroscedastic variance DP,
+    #      contextual punctuation BERT, punctuation-weighted Smooth-L1 duration loss)
+    prosody_version: int = 2
+    bert_punct_features: bool = True
 
     text_encoder: TextEncoderConfig = field(
         default_factory=lambda: TextEncoderConfig(
@@ -58,11 +68,19 @@ class CFMConfig:
         )
     )
 
-    # Duration predictor
-    dp_channels: int = 256
+    # Duration predictor ("transformer" for v3.1, "conv" for legacy v3.0)
+    dp_type: str = "transformer"
+    dp_channels: int = 192
+    dp_heads: int = 4
     dp_kernel_size: int = 3
-    dp_layers: int = 3
-    dp_dropout: float = 0.2
+    dp_layers: int = 2
+    dp_dropout: float = 0.1
+
+    # Prosody-aware duration loss weights (v3.1)
+    punct_dur_weight: float = 5.0
+    total_dur_loss_weight: float = 0.2
+    sigma_loss_weight: float = 0.1
+    punct_token_ids: tuple[int, ...] = DEFAULT_PUNCT_TOKEN_IDS
 
     # OT-CFM DiT/RoPE-AdaLN velocity estimator
     cfm_dim: int = 384
@@ -166,6 +184,108 @@ class DeterministicDurationPredictor(nn.Module):
         return self.proj(h) * x_mask
 
 
+class TransformerProsodyDurationPredictor(nn.Module):
+    """Full-utterance RoPE Transformer log-duration + heteroscedastic prosody variance predictor.
+
+    Predicts both context-aware mean log-duration ``mu_logw`` and per-token natural
+    speaking variance ``log_sigma`` across the full utterance (seeing sentence length,
+    clause boundaries, and contextual ModernBERT punctuation features).
+    """
+
+    MIN_LOG_SIGMA: float = -3.0
+    MAX_LOG_SIGMA: float = 0.5
+
+    def __init__(
+        self,
+        in_channels: int,
+        hidden_channels: int = 192,
+        speaker_channels: int = 512,
+        n_heads: int = 4,
+        n_layers: int = 2,
+        dropout: float = 0.1,
+    ) -> None:
+        super().__init__()
+        heads = max(1, int(n_heads))
+        while heads > 1 and (hidden_channels % heads != 0 or (hidden_channels // heads) % 2 != 0):
+            heads -= 1
+        self.in_proj = nn.Linear(in_channels, hidden_channels)
+        self.spk_proj = (
+            nn.Linear(speaker_channels, hidden_channels) if speaker_channels > 0 else None
+        )
+        self.transformer = Transformer(
+            TransformerConfig(
+                hidden_size=hidden_channels,
+                num_hidden_layers=max(1, int(n_layers)),
+                num_attention_heads=heads,
+                intermediate_size=hidden_channels * 3,
+                attention_dropout=dropout,
+                mlp_dropout=dropout,
+                mlp_kernel_size=3,
+                final_norm=True,
+            )
+        )
+        self.proj = nn.Linear(hidden_channels, 2)
+        nn.init.zeros_(self.proj.bias)
+
+    def forward(
+        self,
+        x: Tensor,
+        x_mask: Tensor,
+        speaker_embedding: Tensor | None = None,
+    ) -> tuple[Tensor, Tensor]:
+        """Return ``(mu_logw, log_sigma)``, each of shape ``(B, 1, T_ph)``."""
+        mask_f = x_mask.to(dtype=x.dtype)
+        h = self.in_proj((x * mask_f).transpose(1, 2))
+        if speaker_embedding is not None and self.spk_proj is not None:
+            h = h + self.spk_proj(speaker_embedding.transpose(1, 2))
+        valid = x_mask[:, 0, :] > 0.5
+        h = self.transformer(h, attention_mask=valid)
+        stats = self.proj(h).transpose(1, 2) * mask_f
+        mu_logw, raw_log_sigma = stats.split(1, dim=1)
+        log_sigma = raw_log_sigma.clamp(min=self.MIN_LOG_SIGMA, max=self.MAX_LOG_SIGMA) * mask_f
+        return mu_logw, log_sigma
+
+    def predict_log_durations(
+        self,
+        x: Tensor,
+        x_mask: Tensor,
+        speaker_embedding: Tensor | None = None,
+        *,
+        sdp_ratio: float | Tensor = 0.0,
+        noise_scale_w: float | Tensor = 0.8,
+        dp_noise: Tensor | None = None,
+    ) -> Tensor:
+        """Predict log-durations ``(B, 1, T_ph)`` with optional bounded prosody sampling."""
+        mu_logw, log_sigma = self(x, x_mask, speaker_embedding)
+        mask_f = x_mask.to(dtype=mu_logw.dtype)
+        if isinstance(sdp_ratio, Tensor):
+            ratio = sdp_ratio.to(device=mu_logw.device, dtype=mu_logw.dtype).view(-1, 1, 1)
+            nscale = (
+                noise_scale_w.to(device=mu_logw.device, dtype=mu_logw.dtype).view(-1, 1, 1)
+                if isinstance(noise_scale_w, Tensor)
+                else float(noise_scale_w)
+            )
+            eps = (
+                dp_noise.to(device=mu_logw.device, dtype=mu_logw.dtype)
+                if dp_noise is not None
+                else torch.randn_like(mu_logw)
+            )
+            eps = eps.clamp(-1.5, 1.5)
+            return (mu_logw + ratio * nscale * torch.exp(log_sigma) * eps) * mask_f
+
+        ratio_f = float(sdp_ratio)
+        nscale_f = float(noise_scale_w)
+        if ratio_f <= 0.0 or nscale_f <= 0.0:
+            return mu_logw * mask_f
+        eps = (
+            dp_noise.to(device=mu_logw.device, dtype=mu_logw.dtype)
+            if dp_noise is not None
+            else torch.randn_like(mu_logw)
+        )
+        eps = eps.clamp(-1.5, 1.5)
+        return (mu_logw + ratio_f * nscale_f * torch.exp(log_sigma) * eps) * mask_f
+
+
 class CFMVelocityEstimator(nn.Module):
     """RoPE + QK-Norm + ConvMLP + AdaLN-Zero DiT velocity estimator for 50 Hz 80-Mel."""
 
@@ -251,14 +371,26 @@ class CFMAcousticModel(nn.Module):
 
         self.speaker_emb = nn.Embedding(max(1, config.num_speakers), config.speaker_channels)
         self.enc_p = TextEncoder(config.text_encoder)
-        self.dp = DeterministicDurationPredictor(
-            in_channels=config.text_encoder.hidden_channels,
-            hidden_channels=config.dp_channels,
-            speaker_channels=config.speaker_channels,
-            kernel_size=config.dp_kernel_size,
-            n_layers=config.dp_layers,
-            dropout=config.dp_dropout,
-        )
+        if config.dp_type == "transformer":
+            self.dp: nn.Module = TransformerProsodyDurationPredictor(
+                in_channels=config.text_encoder.hidden_channels,
+                hidden_channels=config.dp_channels,
+                speaker_channels=config.speaker_channels,
+                n_heads=config.dp_heads,
+                n_layers=config.dp_layers,
+                dropout=config.dp_dropout,
+            )
+        elif config.dp_type == "conv":
+            self.dp = DeterministicDurationPredictor(
+                in_channels=config.text_encoder.hidden_channels,
+                hidden_channels=config.dp_channels,
+                speaker_channels=config.speaker_channels,
+                kernel_size=config.dp_kernel_size,
+                n_layers=config.dp_layers,
+                dropout=config.dp_dropout,
+            )
+        else:
+            raise ValueError(f"Unsupported dp_type: {config.dp_type!r} (expected 'transformer' or 'conv')")
         self.estimator = CFMVelocityEstimator(config)
         self._aligner: nn.Module | None = None
 
@@ -335,11 +467,51 @@ class CFMAcousticModel(nn.Module):
         )  # (B, 1, T_mel, T_ph)
         w = durations_from_alignment(attn)  # (B, 1, T_ph)
 
-        # Duration loss (stop-grad into h_x so DP doesn't distort linguistic features)
-        log_w_pred = self.dp(h_x.detach(), x_mask, g)
-        log_w_gt = torch.log(w.float().clamp_min(1.0)) * x_mask.float()
-        dur_diff = (log_w_pred.float() - log_w_gt).square() * x_mask.float()
-        dur_loss = dur_diff.sum() / x_mask.float().sum().clamp_min(1.0)
+        # Duration loss (stop-grad into h_x so DP doesn't distort MAS linguistic alignment)
+        x_mask_f = x_mask.float()
+        log_w_gt = torch.log(w.float().clamp_min(1.0)) * x_mask_f
+        if isinstance(self.dp, TransformerProsodyDurationPredictor):
+            mu_logw, log_sigma = self.dp(h_x.detach(), x_mask, g)
+            tok_weights = x_mask_f.clone()
+            punct_weight = float(self.config.punct_dur_weight)
+            if punct_weight > 1.0 and self.config.punct_token_ids:
+                punct_ids = torch.tensor(
+                    self.config.punct_token_ids, device=phone.device, dtype=phone.dtype
+                )
+                is_punct = torch.isin(phone, punct_ids).unsqueeze(1).to(dtype=x_mask_f.dtype)
+                tok_weights = tok_weights * (1.0 + (punct_weight - 1.0) * is_punct)
+
+            tok_denom = tok_weights.sum().clamp_min(1.0)
+            per_tok_err = F.smooth_l1_loss(mu_logw.float(), log_w_gt, beta=0.25, reduction="none")
+            dur_tok_loss = (per_tok_err * tok_weights).sum() / tok_denom
+
+            # Utterance-level total duration consistency loss
+            pred_total = (
+                torch.exp(mu_logw.float().clamp(max=6.0)) * x_mask_f
+            ).sum(dim=(1, 2)).clamp_min(1.0)
+            gt_total = (w.float() * x_mask_f).sum(dim=(1, 2)).clamp_min(1.0)
+            dur_total_loss = F.smooth_l1_loss(
+                torch.log(pred_total), torch.log(gt_total), beta=0.1
+            )
+
+            # Heteroscedastic prosody variance NLL (detached mean so sigma never biases mean)
+            # Constant shift (-MIN_LOG_SIGMA = +3.0) keeps NLL strictly non-negative without changing gradients.
+            residual_sq = (log_w_gt - mu_logw.detach().float()).square()
+            ls_f = log_sigma.float()
+            nll = 0.5 * (residual_sq * torch.exp(-2.0 * ls_f) + 2.0 * ls_f) - (
+                TransformerProsodyDurationPredictor.MIN_LOG_SIGMA
+            )
+            sigma_loss = (nll * tok_weights).sum() / tok_denom
+
+            dur_loss = (
+                dur_tok_loss
+                + float(self.config.total_dur_loss_weight) * dur_total_loss
+                + float(self.config.sigma_loss_weight) * sigma_loss
+            )
+        else:
+            log_w_pred = self.dp(h_x.detach(), x_mask, g)
+            dur_diff = (log_w_pred.float() - log_w_gt).square() * x_mask_f
+            dur_loss = dur_diff.sum() / x_mask_f.sum().clamp_min(1.0)
 
         # Expand phoneme prior & hidden states to Mel frame rate
         mu_exp = expand_prior(attn, mu_x) * mel_mask
@@ -393,6 +565,8 @@ class CFMAcousticModel(nn.Module):
         cfg_scale: float = 0.7,
         temperature: float = 0.667,
         length_scale: float = 1.0,
+        sdp_ratio: float = 0.0,
+        noise_scale_w: float = 0.8,
         seed: int | None = None,
     ) -> tuple[Tensor, Tensor, Tensor]:
         """Generate clean 50 Hz 80-bin Log-Mel ``(B, 80, T_mel)`` via Cosine-schedule OT-CFM.
@@ -405,7 +579,32 @@ class CFMAcousticModel(nn.Module):
             self.eval()
         try:
             h_x, mu_x, x_mask, g = self.encode_text(phone, phone_lengths, bert, speaker_id)
-            log_w = self.dp(h_x, x_mask, g)
+            if isinstance(self.dp, TransformerProsodyDurationPredictor):
+                dp_noise: Tensor | None = None
+                if float(sdp_ratio) > 0.0 and float(noise_scale_w) > 0.0:
+                    if seed is not None:
+                        dp_gen = torch.Generator(device="cpu").manual_seed(int(seed) ^ 0x5A17)
+                        dp_noise = torch.randn(
+                            (phone.size(0), 1, phone.size(1)),
+                            generator=dp_gen,
+                            dtype=torch.float32,
+                        ).to(device=h_x.device, dtype=h_x.dtype)
+                    else:
+                        dp_noise = torch.randn(
+                            (phone.size(0), 1, phone.size(1)),
+                            device=h_x.device,
+                            dtype=h_x.dtype,
+                        )
+                log_w = self.dp.predict_log_durations(
+                    h_x,
+                    x_mask,
+                    g,
+                    sdp_ratio=sdp_ratio,
+                    noise_scale_w=noise_scale_w,
+                    dp_noise=dp_noise,
+                )
+            else:
+                log_w = self.dp(h_x, x_mask, g)
             w = torch.round(torch.exp(log_w) * float(length_scale)).clamp_min(1.0) * x_mask
             attn, mel_mask = alignment_from_durations(w, x_mask)
 
@@ -460,10 +659,18 @@ class CFMAcousticModel(nn.Module):
 
 
 def cfm_config_from_dict(data: dict[str, Any]) -> CFMConfig:
-    """Reconstruct ``CFMConfig`` cleanly from a checkpoint dict."""
+    """Reconstruct ``CFMConfig`` cleanly from a checkpoint dict (backward-compatible with v3.0)."""
     te_data = data.get("text_encoder") or {}
     te_cfg = TextEncoderConfig(**te_data)
-    kwargs = {k: v for k, v in data.items() if k != "text_encoder"}
+    kwargs: dict[str, Any] = {k: v for k, v in data.items() if k != "text_encoder"}
+    # Legacy v3.0 checkpoints omit dp_type / prosody_version / bert_punct_features:
+    # default them to the exact v3.0 Conv1d DP layout so strict state_dict loading always succeeds.
+    if "dp_type" not in kwargs:
+        kwargs["dp_type"] = "conv"
+        kwargs.setdefault("prosody_version", 1)
+        kwargs.setdefault("bert_punct_features", False)
+    if "punct_token_ids" in kwargs and isinstance(kwargs["punct_token_ids"], list):
+        kwargs["punct_token_ids"] = tuple(int(x) for x in kwargs["punct_token_ids"])
     cfg = CFMConfig(text_encoder=te_cfg, **kwargs)
     cfg.resolve_dimensions()
     return cfg

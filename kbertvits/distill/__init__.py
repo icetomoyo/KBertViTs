@@ -17,10 +17,16 @@ from .filter import (
     compute_cer,
     filter_synthetic_corpus,
 )
-from .prompts import BILINGUAL_CLONE_PROMPTS, load_augmentation_prompts
+from .prompts import (
+    BILINGUAL_CLONE_PROMPTS,
+    MULTISENTENCE_PROSODY_PROMPTS,
+    load_augmentation_prompts,
+    load_prosody_prompts,
+)
 
 __all__ = [
     "BILINGUAL_CLONE_PROMPTS",
+    "MULTISENTENCE_PROSODY_PROMPTS",
     "AsrScoreSummary",
     "AugmentSummary",
     "CloneSummary",
@@ -33,6 +39,7 @@ __all__ = [
     "compute_cer",
     "filter_synthetic_corpus",
     "load_augmentation_prompts",
+    "load_prosody_prompts",
     "resolve_teacher_python",
     "score_candidates_with_asr",
 ]

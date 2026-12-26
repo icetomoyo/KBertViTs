@@ -1,6 +1,6 @@
 {
   "name": "@kbertvits/runtime",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Zero-Python pure-ESM ZH/EN G2P and ONNX Runtime TTS engine for KBertViTs",
   "type": "module",
   "license": "MPL-2.0",

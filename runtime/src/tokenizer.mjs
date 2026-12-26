@@ -1325,8 +1325,9 @@ export function alignBertFeatures(hiddenStates, seqLen, hiddenSize, groups, word
  *
  * @param {Array<{ language: string, text: string, phoneCounts: number[] }>} segments
  * @param {{ encodeWithOffsets: (text: string) => { inputIds: BigInt64Array, attentionMask: BigInt64Array, offsets: [number, number][], specials: boolean[] } }} tokenizer
+ * @param {{ includePunct?: boolean }} [options]
  */
-export function prepareSegmentBertEncoding(segments, tokenizer) {
+export function prepareSegmentBertEncoding(segments, tokenizer, { includePunct = false } = {}) {
   let bertText = "";
   const unitSpans = [];
 
@@ -1351,8 +1352,11 @@ export function prepareSegmentBertEncoding(segments, tokenizer) {
         unitSpans.push({ start, end, language: "en" });
       }
     } else {
+      // Map internal pause symbol "SP" to Chinese enumeration comma "、" in BERT text
+      // so ModernBERT sees natural punctuation context rather than ASCII letters "SP".
+      const surface = seg.text === "SP" ? "、" : seg.text;
       const start = bertText.length;
-      bertText += seg.text;
+      bertText += surface;
       const end = bertText.length;
       unitSpans.push({ start, end, language: seg.language });
     }
@@ -1382,8 +1386,10 @@ export function prepareSegmentBertEncoding(segments, tokenizer) {
           bestEnOverlap = overlap;
           bestEnUnit = u;
         }
+      } else if (includePunct && span.language === "punct") {
+        groups[u].push(tokIdx);
       }
-      // Punctuation units remain empty (zeroed), matching BertVITS2pp.
+      // Legacy models (includePunct=false) keep punctuation units zeroed, matching BertVITS2pp.
     }
 
     if (bestEnUnit >= 0) {

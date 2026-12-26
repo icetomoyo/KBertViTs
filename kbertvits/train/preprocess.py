@@ -262,9 +262,10 @@ def build_bert_text_and_spans(
                     cur_len += len(word)
                     spans.append((start, cur_len, "en"))
             else:
+                surface = "、" if seg_text == "SP" else seg_text
                 start = cur_len
-                parts.append(seg_text)
-                cur_len += len(seg_text)
+                parts.append(surface)
+                cur_len += len(surface)
                 spans.append((start, cur_len, lang))
     elif units:
         for unit in units:
@@ -287,9 +288,10 @@ def build_bert_text_and_spans(
                 cur_len += len(u_text)
                 spans.append((start, cur_len, "en"))
             else:
+                surface = "、" if u_text == "SP" else u_text
                 start = cur_len
-                parts.append(u_text)
-                cur_len += len(u_text)
+                parts.append(surface)
+                cur_len += len(surface)
                 spans.append((start, cur_len, lang))
 
     return "".join(parts), spans
@@ -299,6 +301,8 @@ def map_offsets_to_unit_groups(
     offsets: Sequence[Sequence[int]],
     specials: Sequence[int | bool],
     spans: Sequence[tuple[int, int, str]],
+    *,
+    include_punct: bool = False,
 ) -> list[list[int]]:
     """Map tokenizer character offsets onto unit index groups matching ``runtime/src/tokenizer.mjs``."""
     groups: list[list[int]] = [[] for _ in spans]
@@ -320,6 +324,8 @@ def map_offsets_to_unit_groups(
             elif u_lang == "en" and overlap > best_en_overlap:
                 best_en_overlap = overlap
                 best_en_unit = u_idx
+            elif include_punct and u_lang == "punct":
+                groups[u_idx].append(tok_idx)
 
         if best_en_unit >= 0:
             groups[best_en_unit].append(tok_idx)
@@ -496,6 +502,7 @@ def _compute_bert_features_batch(
     bert_channels: int,
     backend: tuple[nn.Module, Any, torch.device] | None,
     batch_size: int = 16,
+    include_punct: bool = False,
 ) -> list[Tensor]:
     """Compute aligned ``[T_phone, bert_channels]`` float16 BERT tensors for each G2P row."""
     if backend is None:
@@ -520,7 +527,7 @@ def _compute_bert_features_batch(
             prepared.append(([], [], [[] for _ in spans], word2ph))
             continue
         input_ids, attention_mask, offsets, specials = _tokenize_with_offsets(tokenizer, bert_text)
-        groups = map_offsets_to_unit_groups(offsets, specials, spans)
+        groups = map_offsets_to_unit_groups(offsets, specials, spans, include_punct=include_punct)
         prepared.append((input_ids, attention_mask, groups, word2ph))
 
     results: list[Tensor] = [

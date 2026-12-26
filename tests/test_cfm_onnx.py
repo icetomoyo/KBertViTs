@@ -101,6 +101,9 @@ def test_cfm_checkpoint_speaker_filter_and_onnx_parity_and_node_cli(tmp_path: Pa
 
     cfg_json = json.loads((out_dir / "config.json").read_text(encoding="utf-8"))
     assert cfg_json["architecture"] == "cfm_hift_v3"
+    assert cfg_json["prosody_version"] == 2
+    assert cfg_json["dp_type"] == "transformer"
+    assert cfg_json["bert_punct_features"] is True
     assert cfg_json["default_voice"] == "kbot_lin"
     assert len(cfg_json["mel_mean"]) == 80
     assert (out_dir / "cfm_encoder.onnx").is_file()
@@ -112,6 +115,7 @@ def test_cfm_checkpoint_speaker_filter_and_onnx_parity_and_node_cli(tmp_path: Pa
     )
     assert parity.passed, f"CFM ONNX FP32 parity failed: {parity}"
     assert parity.mel_l1 < 1e-3
+    assert parity.duration_max_diff == 0.0
 
     # End-to-end zero-Python Node CLI synthesis smoke test
     runtime_cli = Path("runtime/cli.mjs").resolve()

@@ -2,11 +2,11 @@
 
 > 全局唯一 Feature 登记表与顺序编号源（全仓递增，不再按版本重置为 `001`）。系统架构基线见 [ARCHITECTURE.md](ARCHITECTURE.md)，分版本设计块位于 `docs/features/`。
 
-Last Updated: 2026-12-21 22:41
+Last Updated: 2026-12-27 00:05
 
 ## Version Info
 
-- **Current Release**: `v0.1.2`
+- **Current Release**: `v0.1.3`
 - **Next Release**: `unplanned`
 - **Planned Versions**: _(none)_
 
@@ -17,6 +17,7 @@ Last Updated: 2026-12-21 22:41
 | `v0.1.0` | Released | 3 | 3 / 3 | [v0.1.0.md](features/v0.1.0.md) |
 | `v0.2.0` | Released | 1 | 1 / 1 | [v0.2.0.md](features/v0.2.0.md) |
 | `v0.1.2` | Released | 1 | 1 / 1 | [v0.1.2.md](features/v0.1.2.md) |
+| `v0.1.3` | Released | 1 | 1 / 1 | [v0.1.3.md](features/v0.1.3.md) |
 
 ## Feature Index
 
@@ -27,6 +28,7 @@ Last Updated: 2026-12-21 22:41
 | `003` | 单源 JS 中英 G2P、零 Python Node 运行时与薄 CLI/Skill | New | Critical | `v0.1.0` | Completed | [v0.1.0#003](features/v0.1.0.md#feature_003-单源-js-中英-g2p零-python-node-运行时与薄-cliskill) |
 | `004` | 合规单卡训练、微调与合成语料过滤 | New | High | `v0.2.0` | Completed | [v0.2.0#004](features/v0.2.0.md#feature_004-合规单卡训练微调与合成语料过滤) |
 | `005` | 弹出式 15 秒录音小窗与开源教师一键声音克隆闭环 | New | High | `v0.1.2` | Completed | [v0.1.2#005](features/v0.1.2.md#feature_005-弹出式-15-秒录音小窗与开源教师一键声音克隆闭环) |
+| `006` | v3.1 自然韵律与句间停顿全量升级（Transformer 韵律 DP + 标点 BERT + 多句训练 + 智能语段流式） | Enhancement | High | `v0.1.3` | Completed | [v0.1.3#006](features/v0.1.3.md#feature_006-v31-自然韵律与句间停顿全量升级) |
 
 ## Feature Details
 
@@ -60,8 +62,14 @@ Last Updated: 2026-12-21 22:41
 - **Description**: 新增按需弹出的纯 Node + Web Audio 本地录音小窗（`node runtime/cli.mjs record`，默认 15 秒快速克隆模式并支持多句直录与导入已有 WAV），打通独立隔离环境（`.venv-teacher`）的开源 `Qwen3-TTS` 代录扩增、零 FFmpeg `Whisper` CER 质检过滤与单卡 v3 微调导出 `int8-hybrid` ONNX 一键克隆闭环。
 - **Design**: [docs/features/v0.1.2.md](features/v0.1.2.md#feature_005-弹出式-15-秒录音小窗与开源教师一键声音克隆闭环)
 
+### FEATURE_006: v3.1 自然韵律与句间停顿全量升级
+- **Status**: Completed (Released: `v0.1.3`, Completed: 2026-12-27)
+- **Category**: Enhancement | **Priority**: High | **Planned**: `v0.1.3`
+- **Description**: 升级 `v3.1` 韵律引擎（2 层 RoPE Transformer + 异方差波动时长预测器、标点 ModernBERT 上下文特征、`SP` 顿号与 `;` 冒号停顿分级、5× 标点 Smooth-L1 损失、35% 多句拼接增强 + 4 音色原生多句语料补录），同步升级 Node 运行时自然语段合并与单换行/空行分段停顿，并保持 `cfm_encoder` FP16 实现零帧时长漂移（`Mel-L1 Δ = 0.0155`）。
+- **Design**: [docs/features/v0.1.3.md](features/v0.1.3.md#feature_006-v31-自然韵律与句间停顿全量升级)
+
 ## Summary
 
-- **Total**: 5 | **In Progress**: 0 | **Planned**: 0 | **Completed**: 5
-- **By Priority**: Critical: 3, High: 2, Medium: 0, Low: 0
-- **Current Release (`v0.1.2`)**: 5 / 5 planned features completed
+- **Total**: 6 | **In Progress**: 0 | **Planned**: 0 | **Completed**: 6
+- **By Priority**: Critical: 3, High: 3, Medium: 0, Low: 0
+- **Current Release (`v0.1.3`)**: 6 / 6 planned features completed

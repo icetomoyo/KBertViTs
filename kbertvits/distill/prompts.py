@@ -173,11 +173,146 @@ BILINGUAL_CLONE_PROMPTS: tuple[str, ...] = (
     "现在一切准备就绪，马上开始合成你的第一句专属 AI 语音吧！",
 )
 
+# 96 multi-sentence prosody & pacing prompts (60 ZH + 18 EN + 18 ZH-EN).
+# Specifically crafted with 2-3 connected sentences, short-long cadence shifts,
+# Q&A intonation transitions, enumerations (、 -> SP), colons/semicolons (：/； -> ;),
+# and natural breathing pauses so the acoustic model and Transformer duration predictor
+# natively master human inter-sentence rhythm.
+MULTISENTENCE_PROSODY_PROMPTS: tuple[str, ...] = (
+    # --- Mandarin multi-sentence dialogues, briefings & narrations (60) ---
+    "好的。我马上帮你处理，大概两分钟就能跑完。",
+    "收到！这个问题我先复现一下。定位到原因后，我立刻告诉你。",
+    "早安！昨晚睡得怎么样？我已经把今天的日程和待办都整理好了。",
+    "没问题。这件事交给我来盯紧。有任何进展，我都会第一时间同步给你。",
+    "稍等一下。我先核对一下配置参数，确认无误再帮你提交。",
+    "太棒了！刚才那组压测全部一次通过。而且平均延迟比昨天低了一半。",
+    "你先别着急。我们把日志从头到尾拉出来看看，很快就能找到突破口。",
+    "今天怎么这么安静？大家是不是都去会议室开需求评审会了。",
+    "辛苦啦！忙了一整个下午，先喝口温水歇五分钟吧。剩下的收尾交给脚本自动跑就行。",
+    "听起来很不错。不过还有个细节要确认：低配笔记本上的内存占用能压住吗？",
+    "真的吗？这个结果比我预想的还要稳！快把对比数据发我看看。",
+    "好主意！咱们先出一个最小可用版本。跑通核心链路之后，再慢慢打磨细节。",
+    "抱歉让你久等了。刚才数据量稍微大了一点，现在已经全部算完。",
+    "别忘了备份。改底层架构之前，先把现在的分支打个标签留底。",
+    "我刚听了一遍新生成的语音。吐字很清楚，就是两句话之间稍微有点赶。我们把停顿调自然一点。",
+    "这次更新主要包含三项改进：语音停顿更自然、长句衔接更连贯、以及端侧内存占用更低。",
+    "桌面端助手最看重三件事：启动快、听感稳、而且断网也能照常工作。",
+    "我们准备了四种默认音色：知性女声、温暖陪伴、沉稳男声、还有轻快活泼。你可以按场景随时切换。",
+    "先别急着上线。我们还需要做两轮检查：第一轮看单测覆盖率；第二轮在真机上跑完整压测。",
+    "今天天气真舒服。阳光透过窗户洒在桌面上，暖洋洋的。下午有空出去散个步吧！",
+    "窗外下起了小雨。空气里带着一点泥土的清香，非常适合泡杯热茶安心看书。",
+    "夜深了。街上的车流慢慢少了下来。忙完手头这一小段，就早点休息吧。",
+    "春天来了！公园里的玉兰花和樱花陆续开放。周末带家人去转一圈，心情一定会很好。",
+    "冬天早上气温降得厉害。出门记得多穿一件外套，顺手带上围巾，别着凉了。",
+    "这杯手冲咖啡不错。入口很干净，尾韵还带有一点点柑橘和蜂蜜的甜感。",
+    "你平时喜欢看什么类型的书？我最近在翻一本讲声学信号的书，写得特别通俗易懂。",
+    "奇怪，刚才明明还能连上测试机。怎么一眨眼就超时了？我先检查一下网线和防火墙。",
+    "放心吧！所有语音计算都在你本地完成。音频不会上传到任何云端服务器，隐私绝对安全。",
+    "如果觉得语速太快，随时跟我说。我可以帮你调慢一点，让每个字听起来都更从容。",
+    "刚才那条报错其实很常见。是因为旧进程没有彻底退出，把端口给占住了。清理掉重启就好。",
+    "沟通里最打动人的，往往不是语速有多快。而是该停顿的地方稳稳停住，把重点轻轻托出来。",
+    "时间过得真快！一转眼这个季度就要收尾了。我们顺便把下个月的里程碑也提前排一排吧。",
+    "我刚把会议纪要发到群里了。重点结论标在最前面；需要跟进的行动项，也已经分配到人。",
+    "这道菜做法其实很简单。番茄切块炒出汁水，再倒入滑嫩的鸡蛋，最后撒一点葱花就能出锅。",
+    "坐高铁去上海真是方便。一路平稳又安静，正好可以在车上把这两份技术文档看完。",
+    "你看这个界面布局怎么样？我把不常用的开关都收进二级菜单了。主页面一下子清爽了许多！",
+    "别灰心。调模型本来就需要一点耐心。把数据分布和损失函数理顺了，效果自然会蹭蹭往上走。",
+    "请问下午三点的评审会还照常进行吗？如果改时间的话，麻烦提前半小时通知我一声。",
+    "我核对完清单了。所有文件齐全、校验码完全一致、协议声明也没有遗漏。现在可以正式发布！",
+    "有时候慢就是快。前期多花半天把边界条件想透，后面能省掉整整一周的返工时间。",
+    "火车缓缓驶离站台。窗外的城市轮廓渐渐远去，取而代之的是一片开阔的田野和山丘。",
+    "小朋友在草地上放风筝。风一吹，彩色的风筝越飞越高，笑声在微风里传出老远。",
+    "要不要设定一个二十五分钟的专注计时？时间到了我轻声提醒你起来活动一下肩膀。",
+    "刚刚收到两条提醒：一条是版本构建已经通过；另一条是明天上午九点有全员同步会。",
+    "老实说，第一版的效果虽然能听清，但节奏感还差点意思。升级韵律模型之后，听起来就像真人在聊天一样自然！",
+    "你先去吃午饭吧。这轮训练大概还要跑四十分钟。跑完我会自动导出模型并把测试结果存好。",
+    "注意保护嗓子！连续录太多句容易干哑。先喝几口温水，歇两分钟再继续下一组。",
+    "这个开关默认是关闭的。只有在排查偶发问题时，才需要临时打开它来记录详细日志。",
+    "听完这段试听样本，你觉得停顿够自然吗？如果还有哪一句显得太急，直接把编号发给我。",
+    "我把旧代码里冗余的兼容层全删掉了。不仅逻辑清楚了一倍，连打包体积也跟着瘦了一大圈。",
+    "今天一共完成了三项核心工作：修好了并发锁问题、补齐了边界单测、还顺手优化了启动速度。",
+    "周末打算怎么安排？如果天气放晴的话，我想去郊区爬山，顺便拍几张夕阳的照片。",
+    "别紧张，就按平时说话的节奏慢慢读。读错了也没关系，点一下重录就能覆盖这一条。",
+    "从架构上看，把声学模型和声码器解耦是个很聪明的决定。训练更稳定，音质上限也高了不少。",
+    "好的，闹钟已经设在明早七点半了。今晚别熬太晚，祝你做个好梦！",
+    "等等，我突然想到一个更好的办法！与其在推理时硬拼静音，不如让模型直接学会多句连读和自然换气。",
+    "结果出来了！平均实时率只有零点零三，比目标快了十倍不止。完全可以放心上生产环境。",
+    "感谢大家这周的配合。遇到几个棘手的坑，好在齐心协力都按时填平了。周末好好放松一下！",
+    "请确认一下收件人列表和附件版本。如果没有需要修改的地方，我这就点击发送。",
+    "好了，全部准备就绪！现在深吸一口气，我们来听听升级后的最终效果吧。",
+    # --- English natural multi-sentence dialogues & narrations (18) ---
+    "Sure thing. I will take care of that right away. Give me about two minutes to finish the check.",
+    "Good morning! Did you get enough rest last night? Your schedule and priority notes are already lined up.",
+    "Wait a second. Let me double-check the config file first. Once everything matches, I will push the update.",
+    "That worked! Every single unit test passed on the first run. Even better, latency dropped by nearly forty percent.",
+    "Take a deep breath. There is no rush at all. Let's walk through the logs step by step until the root cause stands out.",
+    "Sounds like a solid plan. However, there is one detail we should check: how much memory does it use on an entry-level laptop?",
+    "Really? That is much smoother than I expected! Send me the comparison clips so I can listen side by side.",
+    "Sorry to keep you waiting. The batch took a little longer than usual, but all results are now saved and verified.",
+    "Here are the three highlights of this release: cleaner pauses, smoother multi-sentence intonation, and a smaller footprint.",
+    "It is raining softly outside tonight. The air smells fresh and cool. It feels like the perfect evening to read with a warm cup of tea.",
+    "Don't worry! All speech synthesis stays completely offline on your machine. Nothing is ever sent to a remote server.",
+    "Would you like me to slow the pace down a little? Just say the word, and I can adjust both speed and pause rhythm.",
+    "Great news! The build is green, the checksums match, and all license notices are in place. We are ready to ship.",
+    "Sometimes slowing down is the fastest way forward. Thinking through edge cases early saves days of rework later.",
+    "Let's take a quick five-minute break. You have been focused for almost two hours straight. Stretch your shoulders and grab some water.",
+    "Could you confirm the recipient list and attachment name? If everything looks good, I will send it out right now.",
+    "Notice the difference between the two takes? The second one breathes naturally between sentences instead of rushing straight ahead.",
+    "Everything is ready now. Sit back, relax, and listen to how natural the new voice engine sounds!",
+    # --- ZH-EN code-switched multi-sentence prompts (18) ---
+    "好的。我已经把 API v3.1 的接口文档更新好了。你可以先看下 changelog，有问题随时提 PR。",
+    "太好了！这次 ONNX 导出零报错通过。而且 PyTorch 和 Node.js 的数值对齐误差只有零点零二。",
+    "稍等一下。我正在跑一轮完整的 benchmark 测试。大概十秒后就能拿到 CPU 和 DirectML 的真实 RTF。",
+    "这次升级包含三个关键点：Transformer 时长预测器、标点 ModernBERT 特征、以及多句连读训练增强。",
+    "你看这个 Issue 怎么处理比较合适？是先合一个热修复，还是直接放进下周的 Release 里一起发？",
+    "放心吧！runtime 目录严格保持零 Python 依赖。打包进 Electron 客户端之后，双击就能离线运行。",
+    "刚刚用 Whisper 跑完了一轮 ASR 回译质检。所有保留样本的 CER 都低于百分之五，整体非常干净！",
+    "抱歉打断一下。你的 GitHub Actions 流水线刚刚亮绿灯了。要现在自动发布新版本吗？",
+    "在 Windows 双显卡笔记本上，传入 device-id 就能自动优先走独立显卡。如果驱动太老，也会无感回落到 CPU。",
+    "听听这段中英混读的节奏！像 JSON、ONNX、DirectML 这些技术词，衔接得比以前自然多了。",
+    "我刚清理完工作区的临时缓存文件。请先运行 git status 核对一遍，确认干净之后再提交代码。",
+    "如果用户在中途开口打断，AbortSignal 会立刻中止剩余句子的合成。整个响应延迟控制在毫秒级！",
+    "我们把 qwen-tts 完全隔离在独立的 venv 环境里。这样主仓库始终清爽可控，不会引入任何冗余依赖。",
+    "为什么两句话之间以前容易粘在一起？因为训练语料里单句占比太高了。补上多句连读样本之后，停顿立刻就有了呼吸感。",
+    "我已经把模型权重包同步到了 Google Drive。你在 Colab 上点一下全部运行，跑完会自动落盘并释放 GPU 停止计费。",
+    "注意看 config.json 里的 prosody_version 字段。新旧模型包完全向下兼容，现有桌面端不用改业务代码就能平滑升级！",
+    "这一轮微调只花了不到十五分钟。音色还原度很稳，而且长段落播报时的顿挫感舒服了许多。",
+    "测试全部绿灯通过！整理好文档和校验码之后，咱们就可以把 v3.1 正式推送给 KBot 团队了。",
+)
+
+
+def load_prosody_prompts(count: int = len(MULTISENTENCE_PROSODY_PROMPTS)) -> list[dict[str, str]]:
+    """Return balanced multi-sentence prosody prompts for native breath/pause augmentation."""
+    if count <= 0:
+        raise ValueError(f"count must be > 0, got {count}")
+    zh_items = [t for t in MULTISENTENCE_PROSODY_PROMPTS if detect_utterance_language(t) == "zh"]
+    en_items = [t for t in MULTISENTENCE_PROSODY_PROMPTS if detect_utterance_language(t) == "en"]
+    mix_items = [t for t in MULTISENTENCE_PROSODY_PROMPTS if detect_utterance_language(t) == "mix"]
+
+    selected: list[str] = []
+    zi = ei = mi = 0
+    limit = min(count, len(MULTISENTENCE_PROSODY_PROMPTS))
+    while len(selected) < limit:
+        for _ in range(3):
+            if zi < len(zh_items) and len(selected) < limit:
+                selected.append(zh_items[zi])
+                zi += 1
+        if ei < len(en_items) and len(selected) < limit:
+            selected.append(en_items[ei])
+            ei += 1
+        if mi < len(mix_items) and len(selected) < limit:
+            selected.append(mix_items[mi])
+            mi += 1
+        if zi >= len(zh_items) and ei >= len(en_items) and mi >= len(mix_items):
+            break
+    return [{"text": text, "language": detect_utterance_language(text)} for text in selected]
+
 
 def load_augmentation_prompts(
     prompts_file: str | Path | None = None,
     *,
     count: int = 120,
+    include_multisession_prosody: bool = True,
 ) -> list[dict[str, str]]:
     """Return balanced ``[{"text": ..., "language": "zh"|"en"|"mix"}]`` items for teacher synthesis."""
     if count <= 0:
@@ -210,22 +345,53 @@ def load_augmentation_prompts(
             raise ValueError(f"Prompts file '{path}' contains no non-empty prompts")
         selected = raw_texts[:count]
     else:
-        # Interleave zh / en / mix proportionally so any count <= 150 stays bilingual-balanced.
-        zh_items = [t for t in BILINGUAL_CLONE_PROMPTS if detect_utterance_language(t) == "zh"]
-        en_items = [t for t in BILINGUAL_CLONE_PROMPTS if detect_utterance_language(t) == "en"]
-        mix_items = [t for t in BILINGUAL_CLONE_PROMPTS if detect_utterance_language(t) == "mix"]
+        # Interleave multi-sentence prosody prompts (~40%) and single-sentence prompts (~60%)
+        # while maintaining balanced ZH / EN / ZH-EN language proportions for any count.
+        pool = (
+            (*MULTISENTENCE_PROSODY_PROMPTS, *BILINGUAL_CLONE_PROMPTS)
+            if include_multisession_prosody
+            else BILINGUAL_CLONE_PROMPTS
+        )
+        zh_multi = [t for t in MULTISENTENCE_PROSODY_PROMPTS if detect_utterance_language(t) == "zh"]
+        zh_single = [t for t in BILINGUAL_CLONE_PROMPTS if detect_utterance_language(t) == "zh"]
+        en_multi = [t for t in MULTISENTENCE_PROSODY_PROMPTS if detect_utterance_language(t) == "en"]
+        en_single = [t for t in BILINGUAL_CLONE_PROMPTS if detect_utterance_language(t) == "en"]
+        mix_multi = [t for t in MULTISENTENCE_PROSODY_PROMPTS if detect_utterance_language(t) == "mix"]
+        mix_single = [t for t in BILINGUAL_CLONE_PROMPTS if detect_utterance_language(t) == "mix"]
+
+        def _interleave(a: list[str], b: list[str]) -> list[str]:
+            if not include_multisession_prosody:
+                return list(b)
+            out: list[str] = []
+            ia = ib = 0
+            while ia < len(a) or ib < len(b):
+                if ia < len(a):
+                    out.append(a[ia])
+                    ia += 1
+                if ib < len(b):
+                    out.append(b[ib])
+                    ib += 1
+                if ib < len(b):
+                    out.append(b[ib])
+                    ib += 1
+            return out
+
+        zh_items = _interleave(zh_multi, zh_single)
+        en_items = _interleave(en_multi, en_single)
+        mix_items = _interleave(mix_multi, mix_single)
 
         selected = []
         zi = ei = mi = 0
-        while len(selected) < min(count, len(BILINGUAL_CLONE_PROMPTS)):
+        limit = min(count, len(pool))
+        while len(selected) < limit:
             for _ in range(3):
-                if zi < len(zh_items) and len(selected) < count:
+                if zi < len(zh_items) and len(selected) < limit:
                     selected.append(zh_items[zi])
                     zi += 1
-            if ei < len(en_items) and len(selected) < count:
+            if ei < len(en_items) and len(selected) < limit:
                 selected.append(en_items[ei])
                 ei += 1
-            if mi < len(mix_items) and len(selected) < count:
+            if mi < len(mix_items) and len(selected) < limit:
                 selected.append(mix_items[mi])
                 mi += 1
             if zi >= len(zh_items) and ei >= len(en_items) and mi >= len(mix_items):

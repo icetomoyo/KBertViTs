@@ -3,35 +3,35 @@
 
   <!-- LEFT PANEL: 4-Way Footprint & Same-Machine Latency -->
   <g transform="translate(32, 28)">
-    <text x="0" y="16" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#171717">端侧体积与同机速度对比：KBertViTs v3 vs 主流开源 TTS</text>
-    <text x="0" y="36" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.2" font-weight="500" fill="#525252">体积为官方/实测离线权重 · 耗时为同机同 Node 进程 4 句实测（越短越好）</text>
+    <text x="0" y="16" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#171717">端侧体积与同机速度对比：KBertViTs v3.1 vs 主流开源 TTS</text>
+    <text x="0" y="36" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.2" font-weight="500" fill="#525252">体积为官方/实测离线权重 · 耗时为同机同 Node 进程实测（越短越好）</text>
 
     <!-- Block 1: 4-Way Footprint Landscape (Scale 0..3600 MiB = 528px) -->
     <g transform="translate(0, 56)">
       <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#383838">1. 离线权重体积全景对比（比例尺 0 – 3.6 GB）</text>
       <rect x="378" y="0" width="150" height="20" rx="4" fill="rgba(22, 101, 52, 0.09)"/>
-      <text x="453" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.8" font-weight="600" fill="#166534">比 CosyVoice3 小 26×</text>
+      <text x="453" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="10.8" font-weight="600" fill="#166534">比 CosyVoice3 小 24×</text>
 
       <!-- KBertViTs: 133.8 / 3600 * 528 = 20px (min crisp bar 24px) -->
       <rect x="0" y="26" width="528" height="22" rx="4" fill="#E4E4E7"/>
       <rect x="0" y="26" width="24" height="22" rx="4" fill="#0062CC"/>
-      <text x="34" y="41" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#171717">KBertViTs v3 (110M · 零 Python) — 133.8 MiB (1×)</text>
+      <text x="34" y="41" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#171717">KBertViTs v3.1 (110.9M · 零 Python) — 144.8 MiB (1×)</text>
 
       <!-- MOSS-Nano: 375.9 / 3600 * 528 = 55px -->
       <rect x="0" y="54" width="528" height="22" rx="4" fill="#E4E4E7"/>
       <rect x="0" y="54" width="55" height="22" rx="4" fill="#6B7280"/>
-      <text x="65" y="69" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="500" fill="#383838">MOSS-TTS-Nano-INT8 (AR) — 375.9 MiB (2.8×)</text>
+      <text x="65" y="69" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="500" fill="#383838">MOSS-TTS-Nano-INT8 (AR) — 375.9 MiB (2.6×)</text>
 
       <!-- Qwen3-TTS 0.6B Q8 + audio.cpp: 1687 / 3600 * 528 = 247px -->
       <rect x="0" y="82" width="528" height="22" rx="4" fill="#E4E4E7"/>
       <rect x="0" y="82" width="247" height="22" rx="4" fill="#6B7280"/>
       <text x="8" y="97" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#FFFFFF">Qwen3-TTS 0.6B Q8 + audio.cpp</text>
-      <text x="257" y="97" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#383838">1.65 GiB (12.6×)</text>
+      <text x="257" y="97" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#383838">1.65 GiB (11.7×)</text>
 
       <!-- CosyVoice3-0.5B: 3480 / 3600 * 528 = 510px -->
       <rect x="0" y="110" width="528" height="22" rx="4" fill="#E4E4E7"/>
       <rect x="0" y="110" width="510" height="22" rx="4" fill="#6B7280"/>
-      <text x="8" y="125" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#FFFFFF">Fun-CosyVoice3-0.5B (PyTorch) — ~3.4+ GB (~26×)</text>
+      <text x="8" y="125" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#FFFFFF">Fun-CosyVoice3-0.5B (PyTorch) — ~3.4+ GB (~24×)</text>
     </g>
 
     <!-- Block 2: Same-Machine Latency -->
@@ -41,14 +41,14 @@
       <text x="435" y="14" text-anchor="middle" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11" font-weight="600" fill="#0062CC">5080 快 16× · CPU 快 1.55×</text>
 
       <!-- DirectML RTX 5080 v0.1.1: 0.335 / 6.0 * 528 = 30 -->
-      <text x="0" y="38" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3 · DirectML (RTX 5080)</text>
-      <text x="528" y="38" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#0062CC">0.34 s 均值 · ≤6.4s 桶 ~170 ms (最高 35×)</text>
+      <text x="0" y="38" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3.1 · DirectML (RTX 5080)</text>
+      <text x="528" y="38" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#0062CC">0.30 s (7s句) · ≤6.4s 桶 ~170 ms (最高 35×)</text>
       <rect x="0" y="44" width="528" height="14" rx="3" fill="#E4E4E7"/>
       <rect x="0" y="44" width="30" height="14" rx="3" fill="#0062CC"/>
 
       <!-- CPU 4T: 3.49 / 6.0 * 528 = 307 -->
-      <text x="0" y="76" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3 · 纯 CPU 4 线程</text>
-      <text x="528" y="76" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#383838">3.49 s 均值 (6T 2.1× · M2 Max 2.6×)</text>
+      <text x="0" y="76" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#171717">KBertViTs v3.1 · 纯 CPU 6T / 4T</text>
+      <text x="528" y="76" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#383838">6T RTF 0.46 (2.2×) · M2 Max 2.6×</text>
       <rect x="0" y="82" width="528" height="14" rx="3" fill="#E4E4E7"/>
       <rect x="0" y="82" width="307" height="14" rx="3" fill="#171717" opacity="0.88"/>
 
@@ -61,12 +61,12 @@
 
     <!-- Block 3: Pacing Stability -->
     <g transform="translate(0, 362)">
-      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#383838">3. 语速与时长稳定度（4 句均值，无自回归拖尾）</text>
+      <text x="0" y="14" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#383838">3. v3.1 原生停顿与韵律节奏（20 句实测，零人工拼接）</text>
       <rect x="0" y="24" width="528" height="58" rx="6" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
       <circle cx="16" cy="43" r="4" fill="#166534"/>
-      <text x="28" y="47" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#171717">KBertViTs v3：均值 5.97 s（5.2–7.3 s 节奏紧凑）</text>
+      <text x="28" y="47" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#171717">v3.1 原生停顿：。！？ 447–509 ms · ，、 335–365 ms · 换行 340–480 ms</text>
       <circle cx="16" cy="67" r="4" fill="#6B7280"/>
-      <text x="28" y="71" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#525252">MOSS-Nano AR：均值 8.68 s（7.8–9.0 s，拖长 +45%）</text>
+      <text x="28" y="71" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#525252">MOSS-Nano AR：均值 8.68 s（拖长 +45%，不可控韵律漂移）</text>
     </g>
   </g>
 
@@ -75,8 +75,8 @@
 
   <!-- RIGHT PANEL: 133.81 MiB Anatomy -->
   <g transform="translate(616, 28)">
-    <text x="0" y="16" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#171717">133.81 MiB 混合精度权重拆解（总计 109.9M 参数）</text>
-    <text x="0" y="36" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.2" font-weight="500" fill="#525252">声学主干 INT8 (4×压缩) + 复用 CosyVoice3 HiFTNet FP16</text>
+    <text x="0" y="16" font-family="'Inter', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="600" fill="#171717">144.77 MiB 混合精度权重拆解（总计 110.9M 参数）</text>
+    <text x="0" y="36" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.2" font-weight="500" fill="#525252">声学主干 INT8 + Encoder/HiFTNet FP16 (零时长漂移)</text>
 
     <g transform="translate(0, 64)">
       <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#171717">cfm_estimator.onnx (60.2M)</text>
@@ -91,22 +91,22 @@
       <rect x="0" y="21" width="141" height="12" rx="3" fill="#166534"/>
     </g>
     <g transform="translate(0, 164)">
-      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#171717">modernbert.onnx (19.6M)</text>
-      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#383838">19.02 MiB · INT8</text>
+      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#171717">cfm_encoder + meta (10.4M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#383838">21.43 MiB · FP16/JSON</text>
       <rect x="0" y="21" width="408" height="12" rx="3" fill="#E4E4E7"/>
-      <rect x="0" y="21" width="58" height="12" rx="3" fill="#383838"/>
+      <rect x="0" y="21" width="60" height="12" rx="3" fill="#383838"/>
     </g>
     <g transform="translate(0, 214)">
-      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#171717">cfm_encoder + meta (9.3M)</text>
-      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#525252">10.46 MiB · INT8/JSON</text>
+      <text x="0" y="13" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#171717">modernbert.onnx (19.5M)</text>
+      <text x="408" y="13" text-anchor="end" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="600" fill="#525252">19.02 MiB · INT8</text>
       <rect x="0" y="21" width="408" height="12" rx="3" fill="#E4E4E7"/>
-      <rect x="0" y="21" width="32" height="12" rx="3" fill="#525252"/>
+      <rect x="0" y="21" width="54" height="12" rx="3" fill="#525252"/>
     </g>
 
     <!-- Verified Engineering Receipts -->
     <g transform="translate(0, 272)">
       <rect x="0" y="0" width="408" height="36" rx="6" fill="#F4F4F5" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
-      <text x="12" y="22" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#171717">PyTorch vs ORT 对齐门禁：Mel-L1 0.0235 · 时长 Δ 0.0 帧</text>
+      <text x="12" y="22" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" fill="#171717">PyTorch vs ORT 对齐门禁：Mel-L1 0.0155 · 时长 Δ 0.0 帧</text>
 
       <rect x="0" y="46" width="408" height="36" rx="6" fill="#FAFAFA" stroke="rgba(0, 0, 0, 0.24)" stroke-width="1"/>
       <text x="12" y="68" font-family="'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="500" fill="#383838">DirectML 320f 桶：5080 ~170ms(35×) · 核显 ~1.5s(4×)</text>
