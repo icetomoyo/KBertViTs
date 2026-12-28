@@ -2,7 +2,7 @@
 
 本文档面向 KBot（`C:\Works\GitProj\KodaX-AI\KBot`）集成线程，说明如何将 **KBertViTs v3.1（自然韵律 Transformer DP + OT-CFM + Apache-2.0 CosyVoice3 HiFTNet）** 零 Python 本地离线 TTS 引擎与四音色模型包直接嵌入 Electron / Node 桌面端。
 
-> **升级兼容提示（`v0.1.3`）**：`v3.1` 模型包（`prosody_version: 2`，8 输入 `cfm_encoder.onnx` + `bert_punct_features: true`）要求宿主同步升级到 **`@kbertvits/runtime >= 0.1.3`**；同时 `@kbertvits/runtime@0.1.3` 100% 向后兼容旧版 `v3.0` 模型包。
+> **升级兼容提示（`v0.1.4`）**：`v3.1` 模型包（`prosody_version: 2`，8 输入 `cfm_encoder.onnx` + `bert_punct_features: true`）要求宿主同步升级到 **`@kbertvits/runtime >= 0.1.3`**（推荐 **`0.1.4`**，修复中英混读单字母 `A`、缩略词与 `1080P`/`Wi-Fi` 规范化并新增 `lexicon` 词典覆盖钩子，**无需重新下载 `v0.1.3` 模型权重**）；同时 `@kbertvits/runtime@0.1.4` 100% 向后兼容旧版 `v3.0` 模型包。
 
 ---
 
@@ -10,7 +10,7 @@
 
 | 交付物 | 本地绝对路径 | 说明 |
 | :--- | :--- | :--- |
-| **零 Python Node 运行时** (`@kbertvits/runtime@0.1.3`) | `C:\Works\GitProj\KodaX-Voice\KBertViTs\runtime` | 纯 ESM（Node `>=22.13`），依赖 `pinyin-pro` + `cmu-pronouncing-dictionary` + 复用宿主 `onnxruntime-node`；**零 Python / PyTorch / FFmpeg / 外部侧车 exe** |
+| **零 Python Node 运行时** (`@kbertvits/runtime@0.1.4`) | `C:\Works\GitProj\KodaX-Voice\KBertViTs\runtime` | 纯 ESM（Node `>=22.13`），依赖 `pinyin-pro` + `cmu-pronouncing-dictionary` + 复用宿主 `onnxruntime-node`；**零 Python / PyTorch / FFmpeg / 外部侧车 exe** |
 | **v3.1 四音色 ONNX 模型包** (`144.77 MiB`) | `C:\Works\GitProj\KodaX-Voice\KBertViTs\exports\kbot_4spk_v3_1_onnx` | 扁平 7 文件目录（已剔除训练正则说话人，仅含 4 个 KBot 锁定音色；内置自然句间停顿与换行/分段节奏） |
 | **纯 CPU / DML 试听验收样本** | `C:\Works\GitProj\KodaX-Voice\KBertViTs\outputs\kbot_v3_1_node_verify` | 由 `node runtime/cli.mjs` 实机合成的 24 kHz WAV |
 

@@ -120,7 +120,7 @@ const LETTER_PHONES = Object.freeze({
   Z: ["Z", "IY1"],
 });
 
-// Tech words with standard spoken pronunciations not in CMUdict (or overridden).
+// Tech words / brands with standard spoken pronunciations missing from or misread by CMUdict.
 const TECH_WORD_PHONES = Object.freeze({
   onnx: ["AA1", "N", "IH0", "K", "S"],
   json: ["JH", "EY1", "S", "AH0", "N"],
@@ -134,9 +134,39 @@ const TECH_WORD_PHONES = Object.freeze({
   numpy: ["N", "AH1", "M", "P", "AY2"],
   numba: ["N", "AH1", "M", "B", "AH0"],
   directml: ["D", "ER0", "EH1", "K", "T", "EH1", "M", "EH1", "L"],
+  cuda: ["K", "UW1", "D", "AH0"],
+  rocm: ["R", "AA1", "K", "EH1", "M"],
+  paas: ["P", "AE1", "S"],
+  iaas: ["AY1", "AE1", "S"],
+  yaml: ["Y", "AE1", "M", "AH0", "L"],
+  toml: ["T", "AA1", "M", "AH0", "L"],
+  oauth: ["OW1", "AO1", "TH"],
+  cors: ["K", "AO1", "R", "Z"],
+  macos: ["M", "AE1", "K", "OW1", "EH1", "S"],
+  ios: ["AY1", "OW1", "EH1", "S"],
+  nodejs: ["N", "OW1", "D", "JH", "EY1", "EH1", "S"],
+  chatgpt: ["CH", "AE1", "T", "JH", "IY1", "P", "IY1", "T", "IY1"],
+  openai: ["OW1", "P", "AH0", "N", "EY1", "AY1"],
+  deepseek: ["D", "IY1", "P", "S", "IY1", "K"],
+  qwen: ["K", "W", "EH1", "N"],
+  ollama: ["OW1", "L", "AA1", "M", "AH0"],
+  nginx: ["EH1", "N", "JH", "IH0", "N", "EH1", "K", "S"],
+  redis: ["R", "EH1", "D", "IH0", "S"],
+  wechat: ["W", "IY1", "CH", "AE1", "T"],
+  alipay: ["AE1", "L", "IH0", "P", "EY1"],
+  regex: ["R", "EH1", "JH", "EH2", "K", "S"],
+  emoji: ["IH0", "M", "OW1", "JH", "IY0"],
+  unicode: ["Y", "UW1", "N", "IH0", "K", "OW2", "D"],
+  oled: ["OW1", "L", "EH2", "D"],
+  ubuntu: ["UW0", "B", "UH1", "N", "T", "UW0"],
+  modelscope: ["M", "AA1", "D", "AH0", "L", "S", "K", "OW1", "P"],
+  huggingface: ["HH", "AH1", "G", "IH0", "NG", "F", "EY1", "S"],
+  tiktok: ["T", "IH1", "K", "T", "AA1", "K"],
+  vlog: ["V", "L", "AA1", "G"],
 });
 
-// Acronyms always spelled letter-by-letter.
+// Acronyms always spelled letter-by-letter when uppercase (avoids CMUdict collisions or
+// broken phonetic entries such as GDP/GPS hard-G, COO->coo, ROI->Roy, LED->led, CT->court).
 const LETTER_ACRONYMS = new Set([
   "API",
   "PR",
@@ -170,6 +200,8 @@ const LETTER_ACRONYMS = new Set([
   "USB",
   "PDF",
   "CSV",
+  "TSV",
+  "XML",
   "HTML",
   "CSS",
   "JS",
@@ -182,11 +214,242 @@ const LETTER_ACRONYMS = new Set([
   "ML",
   "LLM",
   "ASR",
+  "STT",
   "NLP",
   "VAD",
   "DML",
   "FP",
   "INT",
+  "GDP",
+  "GPS",
+  "CEO",
+  "CTO",
+  "CFO",
+  "COO",
+  "CMO",
+  "CIO",
+  "VIP",
+  "KPI",
+  "OKR",
+  "ROI",
+  "SOP",
+  "KOL",
+  "KOC",
+  "OTA",
+  "ERP",
+  "OA",
+  "IDE",
+  "LED",
+  "LCD",
+  "AR",
+  "VR",
+  "XR",
+  "DIY",
+  "GUI",
+  "TUI",
+  "UDP",
+  "TCP",
+  "DNS",
+  "TLS",
+  "SSL",
+  "VPN",
+  "CDN",
+  "JWT",
+  "NFC",
+  "ABS",
+  "ATM",
+  "KTV",
+  "SUV",
+  "CBD",
+  "CPI",
+  "PPI",
+  "PMI",
+  "IPO",
+  "ICU",
+  "MRI",
+  "NBA",
+  "CBA",
+  "HR",
+  "RD",
+  "FE",
+  "BD",
+  "CT",
+  "PC",
+  "TV",
+  "QR",
+  "EV",
+  "AIGC",
+  "AGI",
+  "VLM",
+  "OCR",
+  "CV",
+  "RL",
+  "SFT",
+  "SEO",
+  "SEM",
+  "CTR",
+  "CVR",
+  "CPC",
+  "CPM",
+  "LTV",
+  "CAC",
+  "UGC",
+  "PGC",
+  "MCN",
+  "MVP",
+  "POC",
+  "RFC",
+  "ADR",
+  "SLA",
+  "SLO",
+  "SSO",
+  "MFA",
+  "OTP",
+  "IAM",
+  "ORM",
+  "ETL",
+  "BI",
+  "CRM",
+  "LAN",
+  "WAN",
+  "NAT",
+  "SOC",
+  "MCU",
+  "DDR",
+  "VGA",
+  "HDMI",
+  "DP",
+  "RGB",
+  "HDR",
+  "SDR",
+  "DPI",
+  "FPS",
+  "RPM",
+  "TPM",
+  "PNG",
+  "JPG",
+  "GIF",
+  "SVG",
+  "MP",
+  "APK",
+  "IPA",
+  "EXE",
+  "DMG",
+  "ISO",
+  "UFO",
+  "DNA",
+  "RNA",
+  "UV",
+  "IQ",
+  "EQ",
+  "FAQ",
+  "FYI",
+  "ETA",
+  "BBC",
+  "CNN",
+  "CCTV",
+  "USA",
+  "UK",
+  "EU",
+  "HK",
+  "JP",
+  "KR",
+  "PK",
+  "KO",
+  "DJ",
+  "MC",
+  "VS",
+  "GPT",
+  "MCP",
+  "AC",
+  "DC",
+  "FM",
+  "PH",
+]);
+
+// ALL-CAPS tokens spelled letter-by-letter only in Chinese-mixed context so pure-English
+// uppercase sentences ("IT IS FOR US", "TO BE OR NOT TO BE") stay natural.
+const ZH_CONTEXT_ACRONYMS = new Set([
+  "IT",
+  "ETC",
+  "BE",
+  "MR",
+  "PM",
+  "AM",
+  "UN",
+  "US",
+]);
+
+// Preceding English nouns after which "A" designates a letter label ("Plan A is ready").
+const LETTER_A_DESIGNATORS = new Set([
+  "plan",
+  "option",
+  "grade",
+  "class",
+  "type",
+  "group",
+  "section",
+  "part",
+  "phase",
+  "step",
+  "stage",
+  "level",
+  "tier",
+  "model",
+  "series",
+  "version",
+  "building",
+  "zone",
+  "block",
+  "wing",
+  "unit",
+  "tower",
+  "hall",
+  "gate",
+  "exit",
+  "room",
+  "floor",
+  "line",
+  "route",
+  "track",
+  "team",
+  "side",
+  "vitamin",
+  "hepatitis",
+  "category",
+  "rank",
+  "band",
+  "port",
+  "channel",
+  "bus",
+  "drive",
+  "column",
+  "row",
+  "node",
+  "point",
+  "case",
+  "set",
+  "box",
+  "slot",
+  "bay",
+  "dock",
+  "deck",
+  "area",
+  "sector",
+  "district",
+]);
+
+// Following words after which "A"/"a" is a letter label ("A and B", "A to Z", "A vs B").
+const LETTER_A_CONNECTORS = new Set([
+  "and",
+  "or",
+  "to",
+  "vs",
+  "versus",
+  "plus",
+  "minus",
+  "through",
+  "thru",
 ]);
 
 const VOICELESS_CONSONANTS = new Set(["P", "T", "K", "F", "TH", "S", "SH", "CH"]);
@@ -413,11 +676,37 @@ function toHalfwidthAscii(text) {
   return out;
 }
 
+function applyLexiconTextReplacements(text, lexicon) {
+  if (!lexicon || typeof lexicon !== "object") return text;
+  const entries = Object.entries(lexicon).filter(
+    ([k, v]) => typeof k === "string" && k.length > 0 && typeof v === "string",
+  );
+  if (entries.length === 0) return text;
+  entries.sort((a, b) => b[0].length - a[0].length);
+  let out = text;
+  for (const [pattern, replacement] of entries) {
+    out = out.split(pattern).join(replacement);
+  }
+  return out;
+}
+
+function lookupLexiconPhones(word, lexicon) {
+  if (!lexicon || typeof lexicon !== "object") return null;
+  const candidate = Array.isArray(lexicon[word])
+    ? lexicon[word]
+    : Array.isArray(lexicon[word.toLowerCase()])
+      ? lexicon[word.toLowerCase()]
+      : null;
+  if (!candidate || candidate.length === 0) return null;
+  const valid = candidate.filter((p) => typeof p === "string" && SYMBOL_TO_ID[p] !== undefined);
+  return valid.length > 0 ? valid : null;
+}
+
 /**
  * Normalize mixed Chinese/English text into pronounceable canonical form.
  */
-export function normalizeText(text) {
-  const raw = String(text ?? "").trim();
+export function normalizeText(text, { lexicon } = {}) {
+  const raw = applyLexiconTextReplacements(String(text ?? "").trim(), lexicon);
   if (!raw) return "";
 
   let s = toHalfwidthAscii(raw);
@@ -430,6 +719,23 @@ export function normalizeText(text) {
   s = s.replace(/(?<![A-Za-z])'|'(?![A-Za-z])/g, " ");
 
   const isZhContext = CJK_RE.test(s);
+
+  // 0. Hyphenated & symbolic tech / grade tokens before punctuation splitting.
+  s = s.replace(/\bwi-fi\b/gi, "wifi");
+  s = s.replace(/\be-mail\b/gi, "email");
+  s = s.replace(/(?<![A-Za-z0-9])([Cc])\+\+(?![A-Za-z0-9+])/g, () =>
+    isZhContext ? " C 加加 " : " C plus plus ",
+  );
+  s = s.replace(/(?<![A-Za-z0-9])([CcFf])#(?![A-Za-z0-9#])/g, (_m, letter) =>
+    ` ${letter.toUpperCase()} sharp `,
+  );
+  s = s.replace(/(?<![A-Za-z0-9])([A-FS])\+(?![A-Za-z0-9+])/g, (_m, letter) =>
+    isZhContext ? ` ${letter} 加 ` : ` ${letter} plus `,
+  );
+  s = s.replace(
+    /(?<![A-Za-z0-9])([A-FS])-(?=$|[\s，,、。！？!?;；：:\u4e00-\u9fff])/g,
+    (_m, letter) => (isZhContext ? ` ${letter} 减 ` : ` ${letter} minus `),
+  );
 
   // 1. Version numbers: v0.1.39 / V2.3.1
   s = s.replace(/\b([vV])(\d+(?:\.\d+)+)\b/g, (_m, _v, ver) => {
@@ -478,9 +784,10 @@ export function normalizeText(text) {
     return ` ${decimalOrIntToEnglish(num)} percent `;
   });
 
-  // 4. Chinese 4-digit years: 2026年 -> 二零二六年
+  // 4. Chinese 4-digit years (2026年 -> 二零二六年) and 3-4 digit room codes (302室 -> 三零二室)
   if (isZhContext) {
     s = s.replace(/(\d{4})年/g, (_m, year) => `${digitsToChinese(year)}年`);
+    s = s.replace(/(?<![A-Za-z0-9])(\d{3,4})(室|房|号房|号室)/g, (_m, num, unit) => `${digitsToChinese(num)}${unit}`);
   }
 
   // 5. Decimals: 3.14 / -2.5
@@ -491,8 +798,8 @@ export function normalizeText(text) {
     return ` ${intToEnglish(intPart)} point ${digitsToEnglish(fracPart)} `;
   });
 
-  // 6. Remaining integers: 2026 / 300 / -5
-  s = s.replace(/(?<![A-Za-z])(-?\d+)(?![A-Za-z])/g, (_m, num) => {
+  // 6. Remaining standalone integers: 2026 / 300 / -5 (avoid backtracking into letter-glued codes like 1080P)
+  s = s.replace(/(?<![A-Za-z0-9])(-?\d+)(?![A-Za-z0-9])/g, (_m, num) => {
     if (isZhContext) {
       return ` ${intToChinese(num)} `;
     }
@@ -848,35 +1155,84 @@ function fallbackEnglishG2P(word) {
   return raw.length > 0 ? raw : ["unk"];
 }
 
-function enWordToPhones(word) {
+function shouldSpellLetterA(word, words, wordIdx) {
+  if (word !== "A" && word !== "a") return false;
+  // 1. Standalone single-word English segment (e.g. "亦庄信创园A区", "A股", "a区", "A102")
+  if (!Array.isArray(words) || words.length <= 1) return true;
+  // 2. Final word of an English segment (e.g. "Plan A", "Grade A", "Zone A", "Vitamin A")
+  if (wordIdx >= words.length - 1) return true;
+  // 3. Preceded by a label designator noun (e.g. "Plan A is ready", "Building A entrance")
+  const prevLower = wordIdx > 0 ? words[wordIdx - 1].toLowerCase() : "";
+  if (prevLower && LETTER_A_DESIGNATORS.has(prevLower)) return true;
+  // 4. Followed by a letter-list connector or uppercase single letter (e.g. "A and B", "A to Z", "A B C")
+  const nextWord = wordIdx + 1 < words.length ? words[wordIdx + 1] : "";
+  const nextLower = nextWord.toLowerCase();
+  if (nextLower && LETTER_A_CONNECTORS.has(nextLower)) return true;
+  if (word === "A" && /^[A-Z]$/.test(nextWord)) return true;
+  return false;
+}
+
+function enWordToPhones(word, { words = null, wordIdx = 0, isZhContext = false, lexicon = null } = {}) {
+  // 0. Caller-provided custom pronunciation lexicon override
+  const custom = lookupLexiconPhones(word, lexicon);
+  if (custom) return custom;
+
   const upper = word.toUpperCase();
   const lower = word.toLowerCase();
 
-  // 1. Explicit tech spoken words (e.g. ONNX, JSON, VITS)
+  // 1. Explicit tech spoken words (e.g. ONNX, JSON, VITS, WiFi, macOS, iOS)
   if (TECH_WORD_PHONES[lower]) {
     return [...TECH_WORD_PHONES[lower]];
   }
 
-  // 2. Explicit letter-spelled acronyms (e.g. API, PR, TTS, CPU, GPU, CLI)
-  if (LETTER_ACRONYMS.has(upper)) {
+  // 2. Context-aware single letter "A" / "a" (letter EY1 vs English article AH0)
+  if (shouldSpellLetterA(word, words, wordIdx)) {
+    return [...LETTER_PHONES.A];
+  }
+
+  // 3. Explicit letter-spelled acronyms (uppercase only so lowercase words like "led"/"ar" stay normal)
+  if (word === upper && LETTER_ACRONYMS.has(upper)) {
+    return spellLettersToPhones(upper);
+  }
+  if (word === upper && isZhContext && ZH_CONTEXT_ACRONYMS.has(upper)) {
     return spellLettersToPhones(upper);
   }
 
-  // 3. Single uppercase letter other than "A"/"I" (e.g. "V" from "v0.1.39")
+  // 4. Pluralized ALL-CAPS acronyms (e.g. APIs, GPUs, CPUs, KPIs, PDFs, LLMs)
+  const pluralAcronymMatch = /^([A-Z]{2,5})s$/.exec(word);
+  if (pluralAcronymMatch) {
+    const stemUpper = pluralAcronymMatch[1];
+    if (
+      LETTER_ACRONYMS.has(stemUpper) ||
+      (isZhContext && ZH_CONTEXT_ACRONYMS.has(stemUpper)) ||
+      !lookupCmuDict(stemUpper.toLowerCase())
+    ) {
+      const stemPhones = spellLettersToPhones(stemUpper);
+      const last = stemPhones[stemPhones.length - 1];
+      return [...stemPhones, VOICELESS_CONSONANTS.has(last) ? "S" : "Z"];
+    }
+  }
+
+  // 5. Single uppercase letter other than "A"/"I" (e.g. "V" from "v0.1.39", "B" from "B座")
   if (/^[A-Z]$/.test(word) && word !== "A" && word !== "I") {
     return spellLettersToPhones(word);
   }
 
-  // 4. Short ALL-CAPS consonant-only / unknown acronyms (e.g. "XYZ", "KVM")
-  if (/^[A-Z]{2,4}$/.test(word) && !/[AEIOUY]/.test(word)) {
+  // 6. Short ALL-CAPS consonant-only acronyms (e.g. "XYZ", "KVM", "PPT", "KTV")
+  if (/^[A-Z]{2,5}$/.test(word) && !/[AEIOUY]/.test(word)) {
     return spellLettersToPhones(word);
   }
 
-  // 5. Direct CMUdict lookup
+  // 7. Direct CMUdict lookup
   const direct = lookupCmuDict(lower);
   if (direct) return direct;
 
-  // 6. Simple possessive / plural / inflectional fallback against CMUdict
+  // 8. Short ALL-CAPS OOV acronyms not in CMUdict (e.g. AIGC, GMV, DAU, QPS, UAT, MBTI)
+  if (/^[A-Z]{2,5}$/.test(word)) {
+    return spellLettersToPhones(word);
+  }
+
+  // 9. Simple possessive / plural / inflectional fallback against CMUdict
   if (lower.endsWith("'s") && lower.length > 2) {
     const stem = lookupCmuDict(lower.slice(0, -2));
     if (stem) {
@@ -903,17 +1259,17 @@ function enWordToPhones(word) {
     }
   }
 
-  // 7. Split camelCase / PascalCase compounds (e.g. ModernBERT, OobleckDecoder)
+  // 10. Split camelCase / PascalCase compounds (e.g. ModernBERT, OobleckDecoder)
   const camelParts = word.match(/[A-Z]+(?=[A-Z][a-z]|$)|[A-Z]?[a-z]+/g);
   if (camelParts && camelParts.length > 1) {
     const combined = [];
     for (const part of camelParts) {
-      combined.push(...enWordToPhones(part));
+      combined.push(...enWordToPhones(part, { words: [part], wordIdx: 0, isZhContext, lexicon }));
     }
     if (combined.length > 0) return combined;
   }
 
-  // 8. Deterministic letter-to-ARPAbet fallback for OOV words
+  // 11. Deterministic letter-to-ARPAbet fallback for OOV words
   return fallbackEnglishG2P(word);
 }
 
@@ -963,8 +1319,8 @@ function segmentNormalizedText(normText) {
  * - `phoneIds[0] === SYMBOL_TO_ID.sop`, `phoneIds.at(-1) === SYMBOL_TO_ID.eop`
  * - `word2ph.reduce((a, b) => a + b, 0) === phoneIds.length`
  */
-export function textToPhones(text) {
-  const normText = normalizeText(text);
+export function textToPhones(text, { lexicon } = {}) {
+  const normText = normalizeText(text, { lexicon });
   if (!normText) {
     return {
       normText: "",
@@ -975,6 +1331,7 @@ export function textToPhones(text) {
     };
   }
 
+  const isZhContext = CJK_RE.test(normText);
   const rawSegments = segmentNormalizedText(normText);
   const rawPhones = [];
   const segments = [];
@@ -987,8 +1344,13 @@ export function textToPhones(text) {
     } else if (seg.language === "en") {
       const words = seg.text.split(/\s+/).filter(Boolean);
       const phoneCounts = [];
-      for (const word of words) {
-        const wPhones = enWordToPhones(word);
+      for (let wIdx = 0; wIdx < words.length; wIdx += 1) {
+        const wPhones = enWordToPhones(words[wIdx], {
+          words,
+          wordIdx: wIdx,
+          isZhContext,
+          lexicon,
+        });
         rawPhones.push(...wPhones);
         phoneCounts.push(wPhones.length);
       }

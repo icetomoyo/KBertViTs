@@ -492,6 +492,7 @@ function parseSpeakers(rawSpeakers, speakerChannels, modelDir) {
  *   intraOpNumThreads?: number,
  *   logSeverityLevel?: number,
  *   melBuckets?: number[] | false | null,
+ *   lexicon?: Record<string, string | string[]> | null,
  *   platform?: string,
  *   ort?: typeof import("onnxruntime-node"),
  * }} options
@@ -503,6 +504,7 @@ export async function createSynthesizer({
   intraOpNumThreads,
   logSeverityLevel = 3,
   melBuckets = undefined,
+  lexicon: defaultLexicon = undefined,
   platform = process.platform,
   ort: injectedOrt,
 } = {}) {
@@ -695,6 +697,7 @@ export async function createSynthesizer({
       temperature = config.cfm_defaults?.temperature ?? 0.667,
       seed,
       signal,
+      lexicon: callLexicon,
     } = opts;
 
     if (signal?.aborted) {
@@ -779,7 +782,11 @@ export async function createSynthesizer({
       }
     }
 
-    const g2p = textToPhones(text);
+    const effectiveLexicon =
+      defaultLexicon && callLexicon
+        ? { ...defaultLexicon, ...callLexicon }
+        : (callLexicon ?? defaultLexicon);
+    const g2p = textToPhones(text, effectiveLexicon ? { lexicon: effectiveLexicon } : undefined);
     const numPhones = g2p.phoneIds.length;
     if (numPhones === 0) {
       return {

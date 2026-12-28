@@ -355,3 +355,107 @@ test("planSpeechChunks merges short multi-sentence groups and preserves paragrap
   assert.equal(computeBoundaryPauseMs("你好。", { isParagraphEnd: true, pauseScale: 1.0 }), 480);
   assert.equal(computeBoundaryPauseMs("你好。", { pauseScale: 0 }), 0);
 });
+
+test("Mixed ZH/EN disambiguates letter A (EY1) vs English article a (AH0)", () => {
+  // Standalone A/a in Chinese context -> letter EY1 (never schwa AH0)
+  for (const phrase of [
+    "亦庄信创园A区11号楼",
+    "今天A股大涨",
+    "去3号楼A单元5G体验区",
+    "a区和b区怎么走",
+    "一楼A102会议室",
+    "这是A级景区",
+  ]) {
+    const res = textToPhones(phrase);
+    assertAlignmentInvariants(res, phrase);
+    const raw = stripBlanksAndSentinels(res.phones);
+    assert.ok(raw.includes("EY1"), `${phrase}: expected EY1 in ${JSON.stringify(raw)}`);
+    assert.ok(!raw.includes("AH0"), `${phrase}: must not emit AH0 in ${JSON.stringify(raw)}`);
+  }
+
+  // English label contexts ("Plan A", "A and B", "A to Z", "Zone A") -> EY1
+  const planA = stripBlanksAndSentinels(textToPhones("Plan A is better than Plan B.").phones);
+  assert.ok(planA.includes("EY1"), `Plan A should use EY1: ${JSON.stringify(planA)}`);
+  assert.ok(!planA.includes("AH0"), `Plan A should not use AH0: ${JSON.stringify(planA)}`);
+
+  const aToZ = stripBlanksAndSentinels(textToPhones("Compare A and B from A to Z.").phones);
+  assert.equal(aToZ.filter((p) => p === "EY1").length, 2, `A and B / A to Z: ${JSON.stringify(aToZ)}`);
+
+  // True English indefinite articles MUST stay AH0 ("student" also contains AH0 -> 4 total)
+  const articleEn = stripBlanksAndSentinels(textToPhones("I am a student. A cat sat on a mat.").phones);
+  assert.ok(!articleEn.includes("EY1"), `English articles must stay AH0: ${JSON.stringify(articleEn)}`);
+  assert.equal(articleEn.filter((p) => p === "AH0").length, 4);
+
+  const mixedBoth = stripBlanksAndSentinels(textToPhones("这是a book，A级景区").phones);
+  assert.ok(mixedBoth.includes("AH0"), `expected AH0 for 'a book': ${JSON.stringify(mixedBoth)}`);
+  assert.ok(mixedBoth.includes("EY1"), `expected EY1 for 'A级': ${JSON.stringify(mixedBoth)}`);
+
+  const bMovie = stripBlanksAndSentinels(textToPhones("I saw a B movie in Zone A.").phones);
+  assert.ok(bMovie.includes("AH0"), `lowercase 'a' before B movie stays AH0: ${JSON.stringify(bMovie)}`);
+  assert.ok(bMovie.includes("EY1"), `'Zone A' uses EY1: ${JSON.stringify(bMovie)}`);
+});
+
+test("Mixed ZH/EN handles 3-tier acronyms, OOV ALL-CAPS, plural acronyms, and ALL-CAPS English safety", () => {
+  // Collision acronyms + OOV ALL-CAPS acronyms spell letter-by-letter
+  const zhBiz = textToPhones("IT部门的CTO和CEO在讨论KPI、OKR、ROI、SOP、AIGC、OTA、DIY、GUI和UDP");
+  assertAlignmentInvariants(zhBiz, "zhBiz");
+  assert.ok(!zhBiz.phoneIds.includes(SYMBOL_TO_ID.unk));
+  const rawBiz = stripBlanksAndSentinels(zhBiz.phones);
+  assert.ok(rawBiz.slice(0, 3).join(" ") === "AY1 T IY1", `IT in ZH context: ${rawBiz.slice(0, 4).join(" ")}`);
+  assert.ok(rawBiz.join(" ").includes("S IY1 T IY1 OW1"), "CTO spelled cleanly");
+  assert.ok(rawBiz.join(" ").includes("K EY1 P IY1 AY1"), "KPI spelled cleanly");
+  assert.ok(rawBiz.join(" ").includes("EY1 AY1 JH IY1 S IY1"), "AIGC OOV ALL-CAPS spelled cleanly");
+
+  // GDP / GPS use soft JH (not CMUdict hard G)
+  const gdpGps = stripBlanksAndSentinels(textToPhones("用GPS看GDP数据").phones).join(" ");
+  assert.ok(gdpGps.includes("JH IY1 P IY1 EH1 S"), `GPS must use JH: ${gdpGps}`);
+  assert.ok(gdpGps.includes("JH IY1 D IY1 P IY1"), `GDP must use JH: ${gdpGps}`);
+
+  // Plural acronyms (APIs, GPUs, PDFs)
+  const plurals = stripBlanksAndSentinels(textToPhones("检查APIs、GPUs和PDFs").phones).join(" ");
+  assert.ok(plurals.includes("EY1 P IY1 AY1 Z"), `APIs: ${plurals}`);
+  assert.ok(plurals.includes("JH IY1 P IY1 Y UW1 Z"), `GPUs: ${plurals}`);
+  assert.ok(plurals.includes("P IY1 D IY1 EH1 F S"), `PDFs: ${plurals}`);
+
+  // Pure English ALL-CAPS sentence must NOT spell common words like IT / US / BE
+  const enCaps = stripBlanksAndSentinels(textToPhones("IT IS FOR US, TO BE OR NOT TO BE.").phones).join(" ");
+  assert.ok(enCaps.startsWith("IH1 T IH1 Z F AO1 R AH1 S"), `pure EN caps preserved: ${enCaps}`);
+  assert.ok(enCaps.includes("T UW1 B IY1 AO1 R N AA1 T T UW1 B IY1"), `TO BE preserved: ${enCaps}`);
+});
+
+test("Mixed ZH/EN TN fixes Wi-Fi, C++/C#, A+/B-, 1080P digit backtracking, room codes, and custom lexicon", () => {
+  const wifi = textToPhones("打开Wi-Fi，在macOS和iOS上跑DeepSeek");
+  assertAlignmentInvariants(wifi, "wifi");
+  const rawWifi = stripBlanksAndSentinels(wifi.phones).join(" ");
+  assert.ok(rawWifi.includes("W AY1 F AY2"), `Wi-Fi should map to wifi: ${rawWifi}`);
+  assert.ok(!rawWifi.includes("-"), `Wi-Fi must not emit dash pause: ${rawWifi}`);
+  assert.ok(rawWifi.includes("AY1 OW1 EH1 S"), `iOS should be AY1 OW1 EH1 S: ${rawWifi}`);
+
+  // 1080P must not backtrack 108 + 0 -> "一百零八零"
+  const video = textToPhones("看1080P视频，住在B座302室，共302人");
+  assertAlignmentInvariants(video, "1080P and room code");
+  assert.ok(video.normText.includes("一零八零 P"), `1080P normText: ${video.normText}`);
+  assert.ok(video.normText.includes("三零二室"), `302室 normText: ${video.normText}`);
+  assert.ok(video.normText.includes("三百零二人"), `302人 cardinal preserved: ${video.normText}`);
+
+  // C++ / C# / A+ / B- without breaking A-level
+  const symbols = textToPhones("用C++和C#开发，这是A+评级和B-评级，参加A-level考试");
+  assertAlignmentInvariants(symbols, "tech symbols");
+  assert.ok(symbols.normText.includes("C 加加"), `C++: ${symbols.normText}`);
+  assert.ok(symbols.normText.includes("C sharp"), `C#: ${symbols.normText}`);
+  assert.ok(symbols.normText.includes("A 加"), `A+: ${symbols.normText}`);
+  assert.ok(symbols.normText.includes("B 减"), `B-: ${symbols.normText}`);
+  assert.ok(symbols.normText.includes("A-level"), `A-level preserved: ${symbols.normText}`);
+
+  // Custom lexicon supports both string replacement and phone array override
+  const lexRes = textToPhones("测试KodaX引擎和SU7", {
+    lexicon: {
+      KodaX: ["K", "OW1", "D", "AH0", "EH1", "K", "S"],
+      SU7: "S U 七",
+    },
+  });
+  assertAlignmentInvariants(lexRes, "custom lexicon");
+  const rawLex = stripBlanksAndSentinels(lexRes.phones).join(" ");
+  assert.ok(rawLex.includes("K OW1 D AH0 EH1 K S"), `phone lexicon override: ${rawLex}`);
+  assert.ok(rawLex.includes("EH1 S Y UW1 q i1"), `text lexicon override: ${rawLex}`);
+});
